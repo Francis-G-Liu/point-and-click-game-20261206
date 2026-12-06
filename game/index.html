@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Last Ferry Bell — a point and click tale</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="frame" aria-label="The Last Ferry Bell, a point and click adventure">
+  <header id="hud">
+    <div id="title-block">
+      <h1 id="game-title">The Last Ferry Bell</h1>
+      <p id="objective">Find a way to call the ferry through the fog.</p>
+    </div>
+    <div id="hud-buttons">
+      <button id="hint-button" type="button">Hint</button>
+      <button id="sound-button" type="button">Sound: on</button>
+      <button id="restart-button" type="button">Restart</button>
+    </div>
+  </header>
+
+  <section id="stage-wrap">
+    <canvas id="stage" width="960" height="400"></canvas>
+    <div id="hover-tag" hidden></div>
+    <div id="end-card" hidden>
+      <h2>The Last Ferry Bell</h2>
+      <p id="end-text">The fog took the river, but the bell brought the boat home.</p>
+      <p id="end-stats"></p>
+      <button id="play-again-button" type="button">Play again</button>
+    </div>
+  </section>
+
+  <section id="dialogue-bar" aria-live="polite">
+    <div id="speaker-chip">Wren</div>
+    <p id="dialogue-text">The fog is thicker than soup tonight. No bell, no boat — and Bram is just sitting there.</p>
+    <div id="choice-row"></div>
+    <span id="advance-mark">click / space ▸</span>
+  </section>
+
+  <footer id="inventory-bar">
+    <span id="inventory-label">Satchel</span>
+    <div id="inventory-slots"></div>
+    <span id="inventory-tip">Click an object to look · click a satchel item, then a place, to use it</span>
+  </footer>
+</main>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
