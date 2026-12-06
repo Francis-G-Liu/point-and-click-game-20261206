@@ -1,238 +1,92 @@
-// inventory.js — Wren's satchel: the item definitions, their hand-drawn
-// icons (tiny canvases painted in code, no image files) and the strip UI.
-// Five items cross the two acts: the flint striker works both fires, the
-// kindling feeds the brazier, the dried fish is Miso's bribe, and the
-// sail rag and oil can wake the ferry's bow lamp.
+// Inventory: item definitions, the little painted icons in the strip,
+// and rendering the strip itself. Clicking an item selects it; the next
+// hotspot click uses it there. Clicking it again puts it away.
 
-export const ITEM_FLINT = "flint-striker";
-export const ITEM_KINDLING = "dry-kindling";
-export const ITEM_FISH = "dried-fish";
-export const ITEM_RAG = "sail-rag";
-export const ITEM_OILCAN = "oil-can";
+import { itemName } from './hotspots.js';
 
-export const ITEM_DEFINITIONS = {
-  [ITEM_FLINT]: {
-    name: "Flint striker",
-    description: "Wren's flint striker. Sparks on demand, weather permitting.",
-    drawIcon: drawFlintIcon,
-  },
-  [ITEM_KINDLING]: {
-    name: "Dry kindling",
-    description: "A bundle of Bram's driest kindling. It wants a spark.",
-    drawIcon: drawKindlingIcon,
-  },
-  [ITEM_FISH]: {
-    name: "Dried fish",
-    description: "A dried fish from the barrel. Miso has opinions about these.",
-    drawIcon: drawFishIcon,
-  },
-  [ITEM_RAG]: {
-    name: "Sail rag",
-    description: "A stiff square of sailcloth. It smells of tar and old weather.",
-    drawIcon: drawRagIcon,
-  },
-  [ITEM_OILCAN]: {
-    name: "Oil can",
-    description: "Sela's lamp oil, in a can older than the ferry. It sloshes, promisingly.",
-    drawIcon: drawOilCanIcon,
-  },
+export const ITEM_DEFS = {
+  flint: { blurb: 'A flint striker, worn smooth. Sparks on demand.' },
+  fish: { blurb: 'A dried fish, stiff as a bookmark. Miso approves of these.' },
+  kindling: { blurb: 'Dry kindling, tied with twine. Ready to catch.' },
+  rag: { blurb: 'Sailcloth rag. Good for soot and salt alike.' },
+  oilcan: { blurb: 'Lamp oil, Sela’s pencil label: “enough for two lights.”' },
+  wick: { blurb: 'A fresh beacon wick, still smelling of the crate.' },
+  lantern: { blurb: 'A lit storm lantern. A flame you can carry through wind.' },
+  parcel: { blurb: 'A wrapped parcel, addressed in careful pencil: “S.”' },
+  token: { blurb: 'A brass shore token. Proof the crossing remembers you.' },
 };
 
-/** Paint the flint striker: a steel striker bar over a grey flint stone. */
-export function drawFlintIcon(ctx, size) {
-  ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = "#8d99b8";
-  ctx.beginPath();
-  ctx.moveTo(size * 0.22, size * 0.72);
-  ctx.lineTo(size * 0.38, size * 0.52);
-  ctx.lineTo(size * 0.62, size * 0.58);
-  ctx.lineTo(size * 0.70, size * 0.78);
-  ctx.lineTo(size * 0.40, size * 0.84);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "#aebadd";
-  ctx.beginPath();
-  ctx.moveTo(size * 0.38, size * 0.52);
-  ctx.lineTo(size * 0.62, size * 0.58);
-  ctx.lineTo(size * 0.50, size * 0.70);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "#e8b34b";
-  ctx.lineWidth = size * 0.07;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(size * 0.30, size * 0.30);
-  ctx.quadraticCurveTo(size * 0.55, size * 0.16, size * 0.74, size * 0.34);
-  ctx.stroke();
-  ctx.strokeStyle = "#ffd97a";
-  ctx.lineWidth = size * 0.035;
-  for (const [sx, sy, ex, ey] of [[0.52, 0.38, 0.60, 0.48], [0.44, 0.42, 0.40, 0.52], [0.60, 0.36, 0.70, 0.42]]) {
-    ctx.beginPath();
-    ctx.moveTo(size * sx, size * sy);
-    ctx.lineTo(size * ex, size * ey);
-    ctx.stroke();
+function drawIcon(ctx, itemId) {
+  ctx.clearRect(0, 0, 38, 38);
+  ctx.lineWidth = 2;
+  if (itemId === 'flint') {
+    ctx.fillStyle = '#8d97ad';
+    ctx.beginPath(); ctx.moveTo(8, 26); ctx.lineTo(16, 10); ctx.lineTo(26, 14); ctx.lineTo(28, 26); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ffc46b';
+    ctx.beginPath(); ctx.moveTo(26, 8); ctx.lineTo(30, 13); ctx.moveTo(30, 6); ctx.lineTo(32, 12); ctx.stroke();
+  } else if (itemId === 'fish') {
+    ctx.fillStyle = '#c9a86a';
+    ctx.beginPath(); ctx.ellipse(17, 19, 11, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(27, 19); ctx.lineTo(34, 12); ctx.lineTo(34, 26); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#20263e'; ctx.beginPath(); ctx.arc(11, 17, 1.8, 0, Math.PI * 2); ctx.fill();
+  } else if (itemId === 'kindling') {
+    ctx.strokeStyle = '#a97c50'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(8, 28); ctx.lineTo(28, 12); ctx.moveTo(12, 30); ctx.lineTo(30, 18); ctx.moveTo(7, 22); ctx.lineTo(24, 9); ctx.stroke();
+    ctx.strokeStyle = '#e8e4d8'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(15, 24); ctx.lineTo(22, 17); ctx.stroke();
+  } else if (itemId === 'rag') {
+    ctx.fillStyle = '#d8d2c0';
+    ctx.beginPath(); ctx.moveTo(8, 12); ctx.lineTo(28, 9); ctx.lineTo(31, 24); ctx.lineTo(12, 30); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#9a927c'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(12, 16); ctx.lineTo(26, 14); ctx.moveTo(13, 22); ctx.lineTo(27, 20); ctx.stroke();
+  } else if (itemId === 'oilcan') {
+    ctx.fillStyle = '#b08a4f';
+    ctx.fillRect(11, 14, 15, 17);
+    ctx.beginPath(); ctx.moveTo(26, 16); ctx.lineTo(33, 9); ctx.lineTo(35, 12); ctx.lineTo(27, 20); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#7d5f33'; ctx.fillRect(15, 9, 7, 5);
+  } else if (itemId === 'wick') {
+    ctx.strokeStyle = '#e8e4d8'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(19, 32); ctx.quadraticCurveTo(14, 20, 20, 12); ctx.stroke();
+    ctx.fillStyle = '#ffc46b'; ctx.beginPath(); ctx.arc(21, 9, 3, 0, Math.PI * 2); ctx.fill();
+  } else if (itemId === 'lantern') {
+    ctx.strokeStyle = '#8d97ad'; ctx.lineWidth = 2;
+    ctx.strokeRect(12, 10, 14, 20);
+    ctx.beginPath(); ctx.moveTo(14, 10); ctx.quadraticCurveTo(19, 3, 24, 10); ctx.stroke();
+    ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.ellipse(19, 21, 4, 6, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (itemId === 'parcel') {
+    ctx.fillStyle = '#c9b18a'; ctx.fillRect(8, 12, 22, 16);
+    ctx.strokeStyle = '#8a6f47'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(19, 12); ctx.lineTo(19, 28); ctx.moveTo(8, 20); ctx.lineTo(30, 20); ctx.stroke();
+  } else if (itemId === 'token') {
+    ctx.fillStyle = '#e3b959'; ctx.beginPath(); ctx.arc(19, 19, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#9c7c2e'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(19, 19, 7.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#9c7c2e'; ctx.beginPath(); ctx.arc(19, 19, 2.2, 0, Math.PI * 2); ctx.fill();
   }
 }
 
-/** Paint the kindling bundle: three split sticks tied with twine. */
-export function drawKindlingIcon(ctx, size) {
-  ctx.clearRect(0, 0, size, size);
-  const sticks = [
-    { x: 0.30, tilt: -0.10, tone: "#b07a3f" },
-    { x: 0.47, tilt: 0.03, tone: "#c98d4b" },
-    { x: 0.63, tilt: 0.12, tone: "#a06a33" },
-  ];
-  for (const stick of sticks) {
-    ctx.save();
-    ctx.translate(size * stick.x, size * 0.5);
-    ctx.rotate(stick.tilt);
-    ctx.fillStyle = stick.tone;
-    ctx.fillRect(-size * 0.055, -size * 0.34, size * 0.11, size * 0.68);
-    ctx.fillStyle = "#e3b877";
-    ctx.beginPath();
-    ctx.ellipse(0, -size * 0.34, size * 0.055, size * 0.028, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+export function renderInventory(state, container, onSelect) {
+  container.innerHTML = '';
+  for (const itemId of state.inventory) {
+    const el = document.createElement('div');
+    el.className = 'inv-item' + (state.selectedItem === itemId ? ' selected' : '');
+    el.dataset.item = itemId;
+    el.title = `${itemName(itemId)} — ${ITEM_DEFS[itemId]?.blurb ?? ''}`;
+    const canvas = document.createElement('canvas');
+    canvas.width = 38; canvas.height = 38;
+    drawIcon(canvas.getContext('2d'), itemId);
+    el.appendChild(canvas);
+    const label = document.createElement('span');
+    label.className = 'inv-name';
+    label.textContent = itemName(itemId).replace(' striker', '').replace('sailcloth ', '').replace('lit storm ', '').replace('wrapped ', '').replace('shore ', '');
+    el.appendChild(label);
+    el.addEventListener('click', () => onSelect(itemId));
+    container.appendChild(el);
   }
-  ctx.strokeStyle = "#e8b34b";
-  ctx.lineWidth = size * 0.045;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.24, size * 0.56);
-  ctx.lineTo(size * 0.72, size * 0.50);
-  ctx.stroke();
-}
-
-/** Paint the dried fish: a stiff silver body, forked tail, one accusing eye. */
-export function drawFishIcon(ctx, size) {
-  ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = "#b9c6de";
-  ctx.beginPath();
-  ctx.moveTo(size * 0.16, size * 0.5);
-  ctx.quadraticCurveTo(size * 0.42, size * 0.28, size * 0.66, size * 0.44);
-  ctx.lineTo(size * 0.84, size * 0.30);
-  ctx.lineTo(size * 0.80, size * 0.5);
-  ctx.lineTo(size * 0.84, size * 0.70);
-  ctx.lineTo(size * 0.66, size * 0.56);
-  ctx.quadraticCurveTo(size * 0.42, size * 0.72, size * 0.16, size * 0.5);
-  ctx.fill();
-  ctx.strokeStyle = "#7d8fb3";
-  ctx.lineWidth = size * 0.03;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.34, size * 0.38);
-  ctx.quadraticCurveTo(size * 0.40, size * 0.5, size * 0.34, size * 0.62);
-  ctx.stroke();
-  ctx.fillStyle = "#26304f";
-  ctx.beginPath();
-  ctx.arc(size * 0.26, size * 0.47, size * 0.035, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-/** Paint the sail rag: a folded square of tar-stained canvas. */
-export function drawRagIcon(ctx, size) {
-  ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = "#d8cfb4";
-  ctx.beginPath();
-  ctx.moveTo(size * 0.24, size * 0.30);
-  ctx.lineTo(size * 0.74, size * 0.24);
-  ctx.lineTo(size * 0.78, size * 0.68);
-  ctx.lineTo(size * 0.30, size * 0.76);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "#b8ab8a";
-  ctx.beginPath();
-  ctx.moveTo(size * 0.24, size * 0.30);
-  ctx.lineTo(size * 0.52, size * 0.50);
-  ctx.lineTo(size * 0.30, size * 0.76);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "#8a7c5c";
-  ctx.lineWidth = size * 0.028;
-  ctx.setLineDash([size * 0.06, size * 0.05]);
-  ctx.strokeRect(size * 0.32, size * 0.34, size * 0.38, size * 0.34);
-  ctx.setLineDash([]);
-  ctx.fillStyle = "rgba(90, 70, 40, 0.5)";
-  ctx.beginPath();
-  ctx.ellipse(size * 0.62, size * 0.60, size * 0.09, size * 0.06, 0.4, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-/** Paint the oil can: a squat brass can with a long spout and a loop handle. */
-export function drawOilCanIcon(ctx, size) {
-  ctx.clearRect(0, 0, size, size);
-  ctx.strokeStyle = "#a97e2f";
-  ctx.lineWidth = size * 0.05;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(size * 0.34, size * 0.42);
-  ctx.quadraticCurveTo(size * 0.30, size * 0.24, size * 0.48, size * 0.24);
-  ctx.stroke();
-  ctx.fillStyle = "#c9963c";
-  ctx.beginPath();
-  ctx.moveTo(size * 0.28, size * 0.82);
-  ctx.lineTo(size * 0.30, size * 0.46);
-  ctx.quadraticCurveTo(size * 0.30, size * 0.38, size * 0.40, size * 0.38);
-  ctx.lineTo(size * 0.58, size * 0.38);
-  ctx.quadraticCurveTo(size * 0.66, size * 0.38, size * 0.66, size * 0.46);
-  ctx.lineTo(size * 0.68, size * 0.82);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "#e8b34b";
-  ctx.lineWidth = size * 0.06;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.60, size * 0.40);
-  ctx.lineTo(size * 0.84, size * 0.20);
-  ctx.stroke();
-  ctx.fillStyle = "#8a5f14";
-  ctx.beginPath();
-  ctx.arc(size * 0.48, size * 0.34, size * 0.05, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255, 220, 140, 0.55)";
-  ctx.fillRect(size * 0.36, size * 0.46, size * 0.06, size * 0.30);
-}
-
-/** The satchel strip: renders slots, tracks the selected item. */
-export class InventoryStrip {
-  constructor(slotsEl, tipEl, onSelect) {
-    this.slotsEl = slotsEl;
-    this.tipEl = tipEl;
-    this.onSelect = onSelect;
-    this.selectedItem = null;
-  }
-
-  render(state) {
-    this.slotsEl.replaceChildren();
-    for (const itemId of state.inventory) {
-      const def = ITEM_DEFINITIONS[itemId];
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "item-slot" + (this.selectedItem === itemId ? " selected" : "");
-      button.title = def.name;
-      button.dataset.itemId = itemId;
-      const icon = document.createElement("canvas");
-      icon.width = 44;
-      icon.height = 44;
-      def.drawIcon(icon.getContext("2d"), 44);
-      button.appendChild(icon);
-      button.addEventListener("click", () => {
-        this.selectedItem = this.selectedItem === itemId ? null : itemId;
-        this.tipEl.textContent = this.selectedItem
-          ? `${def.name} — now click where to use it.`
-          : def.description;
-        this.render(state);
-        this.onSelect(this.selectedItem);
-      });
-      this.slotsEl.appendChild(button);
-    }
-    for (let i = state.inventory.length; i < 4; i++) {
-      const empty = document.createElement("div");
-      empty.className = "item-empty";
-      this.slotsEl.appendChild(empty);
-    }
-  }
-
-  clearSelection(state) {
-    this.selectedItem = null;
-    this.tipEl.textContent = "Click an object to look · click a satchel item, then a place, to use it";
-    this.render(state);
+  if (state.inventory.length === 0) {
+    const empty = document.createElement('span');
+    empty.textContent = 'Empty pockets.';
+    empty.style.color = '#b9b2a0';
+    container.appendChild(empty);
   }
 }
