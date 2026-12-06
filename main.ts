@@ -1,4 +1,4 @@
-// main.ts — hands The Last Ferry Bell in to make.fun (Node 22, standard
+// main.ts — hands The Last Ferry Bell (v2) in to make.fun (Node 22, standard
 // library only). It copies this repository's game/ and screenshots/ folders
 // into the output directory and writes dossier.json there with the vendored
 // buildDossier, exactly the bytes the scorer rebuilds and compares.

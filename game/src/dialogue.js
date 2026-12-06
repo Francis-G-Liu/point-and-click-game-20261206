@@ -1,7 +1,7 @@
-// dialogue.js — the conversation engine and every spoken line of the game.
-// Bram's lines are written as small functions of the game state, so he can
-// remember what Wren has already done (seen the rope, lit the fire, petted
-// the cat) and answer differently because of it.
+// dialogue.js — the conversation engine and the spoken lines of both acts.
+// Lines that depend on what Wren has already done live in memory.js; this
+// file holds the engine, the examining lines, and the set-piece speeches
+// (the three tolls, the lamp waking, the casting off).
 
 export class DialogueBox {
   constructor(barEl, chipEl, textEl, choiceRowEl) {
@@ -32,7 +32,10 @@ export class DialogueBox {
       return;
     }
     this.chipEl.textContent = line.speaker;
-    this.chipEl.className = line.speaker === "Bram" ? "bram" : line.speaker === "· · ·" ? "narrator" : "";
+    this.chipEl.className =
+      line.speaker === "Bram" ? "bram" :
+      line.speaker === "Sela" ? "sela" :
+      line.speaker === "· · ·" ? "narrator" : "";
     this.textEl.textContent = line.text;
     this.currentLine = line;
   }
@@ -84,8 +87,11 @@ export function wrenOpeningLines() {
 }
 
 export function examineBellLines(state) {
+  if (state.boatDocked) {
+    return [{ speaker: "Wren", text: "The bell has done its work. The boat is here — the rest is lamps and ropes." }];
+  }
   if (state.ropeTied) {
-    return [{ speaker: "Wren", text: "Bram's knot holds fast. The bell is ready — three tolls, the old signal." }];
+    return [{ speaker: "Wren", text: "Bram's knot holds fast. The bell is ready — three tolls, slow and sure." }];
   }
   if (state.sawRope) {
     return [{ speaker: "Wren", text: "The rope is still snapped, ends frayed like old twine. It needs steady hands and a proper knot." }];
@@ -113,20 +119,56 @@ export function examineWoodpileLines(state) {
   return [{ speaker: "Wren", text: "Dry kindling, split thin and kept under the tarp. Bram won't mind one bundle — probably." }];
 }
 
-export function examineBoardLines() {
+export function examineBarrelLines(state) {
+  if (state.fedCat) {
+    return [{ speaker: "Wren", text: "The fish barrel. Miso has eaten, and the pier's balance of power has shifted." }];
+  }
+  if (state.hasFish) {
+    return [{ speaker: "Wren", text: "More dried fish in the barrel. One bribe at a time — Miso sets the exchange rate." }];
+  }
   return [
-    { speaker: "· · ·", text: "FERRY TIMETABLE — Last crossing at moonrise. In fog: bell thrice, then wait. The boat always answers." },
-    { speaker: "Wren", text: "'Bell thrice, then wait.' Forty years of crossings, and the rule has never changed." },
+    { speaker: "Wren", text: "Bram's fish barrel. Dried fish, stiff as little boards, kept for Miso's goodwill." },
+    { speaker: "Wren", text: "One fish might buy the harbourmaster's favour. Cats remember who feeds them. So do ferrymen." },
   ];
 }
 
+export function takeFishLines() {
+  return [{ speaker: "Wren", text: "One dried fish, liberated. Miso, prepare to be negotiated with." }];
+}
+
+export function examineBoardLines(state) {
+  const lines = [
+    { speaker: "· · ·", text: "FERRY TIMETABLE — Last crossing at moonrise. In fog: bell thrice, then wait. The boat always answers." },
+  ];
+  if (state.boatDocked) {
+    lines.push({ speaker: "· · ·", text: "Small print, in a careful hand: NO CROSSING WITHOUT THE BOW LAMP LIT. THE FAR SHORE STEERS BY IT TOO." });
+    lines.push({ speaker: "Wren", text: "'No crossing without the bow lamp lit.' Sela's handwriting. She writes rules the way other people lay keels." });
+  } else {
+    lines.push({ speaker: "Wren", text: "'Bell thrice, then wait.' Forty years of crossings, and the rule has never changed." });
+  }
+  return lines;
+}
+
 export function examineCatLines(state) {
+  if (state.fedCat) {
+    return [
+      { speaker: "Wren", text: "Miso, fed and faintly smug. She has promoted me from 'intruder' to 'staff'." },
+    ];
+  }
   if (state.pettedCat) {
     return [{ speaker: "Wren", text: "Miso is asleep again, one paw over her eyes. The pier's true harbourmaster." }];
   }
   return [
     { speaker: "Wren", text: "Miso, the pier cat, asleep on the fish crates. She has seen ten thousand crossings and approved of none." },
     { speaker: "· · ·", text: "You scratch behind her ear. She purrs like a small engine and does not bite. A first." },
+  ];
+}
+
+export function feedCatLines() {
+  return [
+    { speaker: "· · ·", text: "You lay the dried fish down like an offering. Miso wakes, inspects it, inspects you, and begins to eat with great dignity." },
+    { speaker: "Wren", text: "There. Diplomacy. Now — you keep staring at the ferry's lamp, little harbourmaster. What do you know?" },
+    { speaker: "· · ·", text: "Miso finishes, licks a paw, and looks pointedly toward the boat. Sela's lamp, her look says. Sela minds who feeds her cat." },
   ];
 }
 
@@ -147,97 +189,111 @@ export function lightBrazierLines() {
   ];
 }
 
+/** The three tolls, paced as a small ceremony: each one changes the river. */
 export function bellRingLines(ringNumber) {
-  if (ringNumber === 1) return [{ speaker: "Wren", text: "One. The toll rolls out over the water and the fog swallows it whole." }];
-  if (ringNumber === 2) return [{ speaker: "Wren", text: "Two. Somewhere out there, a boat is listening. I hope." }];
+  if (ringNumber === 1) {
+    return [
+      { speaker: "Wren", text: "One. The toll rolls out over the water — and the fog, very slightly, steps back." },
+    ];
+  }
+  if (ringNumber === 2) {
+    return [
+      { speaker: "Wren", text: "Two. There — a lantern, far off, where no lantern was. The boat is listening." },
+      { speaker: "Bram", text: "Steady, girl. Slow and sure. She steers by the spacing as much as the sound." },
+    ];
+  }
   return [
     { speaker: "Wren", text: "Three. That's the signal. Now we wait — the boat always answers." },
-    { speaker: "Bram", text: "Hear that, girl? A horn. Forty years, and she has never once kept us waiting." },
+    { speaker: "Bram", text: "Hear that? A horn. Forty years, and she has never once kept us waiting." },
+  ];
+}
+
+export function boatDockedLines() {
+  return [
+    { speaker: "Bram", text: "There she is. Lantern first, like always. Gangplank's down, Wren — but mind Sela's rules before you cast us off." },
+    { speaker: "Wren", text: "The bow lamp. It's dark. No lamp, no crossing — the far shore steers by it too." },
+    { speaker: "Bram", text: "I'll mind the pier end of the mooring. The lamp is keeper's work, and Sela is aboard. Go on, then." },
+  ];
+}
+
+/* ------------------------------------------------------------- Act Two */
+
+export function examineLampLines(state) {
+  if (state.lampStage === "lit") {
+    return [{ speaker: "Wren", text: "The bow lamp burns steady and gold. Somewhere across the water, the far shore can see us coming." }];
+  }
+  if (state.lampStage === "oiled") {
+    return [{ speaker: "Wren", text: "Clean glass, fresh oil, a trimmed wick. The lamp wants one spark. Mine, specifically." }];
+  }
+  if (state.lampStage === "clean") {
+    return [{ speaker: "Wren", text: "The glass is clear now, but the reservoir is dry as a sermon. It wants oil before any spark." }];
+  }
+  return [
+    { speaker: "Wren", text: "The bow lamp. Its glass is black with soot — light it like this and it would only smoke and sulk." },
+    { speaker: "Wren", text: "Clean glass first, then oil, then a spark. Keeper's order. Sela would accept nothing less." },
+  ];
+}
+
+export function cleanLampLines() {
+  return [
+    { speaker: "Wren", text: "Sailcloth, elbow, patience... there. The glass gives up its soot like a confession." },
+    { speaker: "Sela", text: "Better. A lamp you cannot see through is just a hat for a flame." },
+  ];
+}
+
+export function oilLampLines() {
+  return [
+    { speaker: "Wren", text: "Oil in, wick trimmed. The lamp smells of readiness and old brass." },
+  ];
+}
+
+export function lightLampLines() {
+  return [
+    { speaker: "Wren", text: "Flint, steel... come on. One spark for the whole river." },
+    { speaker: "· · ·", text: "The bow lamp catches with a soft whoosh. Gold light stands up on the deck and walks out over the water." },
+    { speaker: "Sela", text: "There she is. Now the far shore knows our name again." },
+  ];
+}
+
+export function takeRagLines() {
+  return [{ speaker: "Wren", text: "A sail rag off the rail. Stiff, tarry, and exactly the tool for a sooted lamp." }];
+}
+
+export function takeOilCanLines() {
+  return [{ speaker: "Wren", text: "The oil can by the mast. It sloshes, promisingly. Sela keeps her stores where her rules can see them." }];
+}
+
+export function examineCabinLines() {
+  return [
+    { speaker: "Wren", text: "Sela's cabin door. A hand-painted sign: LAMP OIL IS NOT SOUP. Someone learned that the hard way." },
+  ];
+}
+
+export function examineFarShoreLines(state) {
+  if (state.departed) {
+    return [{ speaker: "Wren", text: "The far shore, growing window by window. Nearly home, and the fog is losing." }];
+  }
+  return [{ speaker: "Wren", text: "The far shore: a hill of lit windows, waiting for our lamp to answer theirs." }];
+}
+
+export function freeMooringLines() {
+  return [
+    { speaker: "Wren", text: "Slack on the deck end... Bram! She's free your side?" },
+    { speaker: "Bram", text: "Free and coiled, girl! The pier lets go. Take her out — slow and sure, like the bell taught you." },
+  ];
+}
+
+export function castOffLines() {
+  return [
+    { speaker: "Wren", text: "Tiller over. Lantern lit, mooring free, bell rung. The whole river, in order." },
+    { speaker: "Sela", text: "Warmth first, then knots, then light. Your mother would have approved of the sequence, Wren." },
+    { speaker: "· · ·", text: "The ferry slides out of the fog's reach, lamp first, and the far shore grows window by window to meet her." },
   ];
 }
 
 export function endingLines() {
   return [
-    { speaker: "Bram", text: "There she is. Lantern first, like always." },
-    { speaker: "Bram", text: "You did that, Wren. Fire, knot, bell — your mother's order of things. Warmth first, then knots." },
-    { speaker: "Wren", text: "Then let's cross, Bram. The far shore is waiting." },
+    { speaker: "Bram", text: "Mind the step on the far side, girl. And tell them the bell still works." },
+    { speaker: "Wren", text: "I will, Bram. Fire, knot, bell, lamp — the crossing, in order. The far shore is waiting." },
   ];
-}
-
-/* ------------------------------------------------- Bram, who remembers */
-
-export function bramGreetingLines(state) {
-  if (state.ended) return [{ speaker: "Bram", text: "Mind the step, girl. The planks are slick tonight." }];
-  if (state.ropeTied) {
-    return [{ speaker: "Bram", text: "Rope's tied and my hands remember their trade. The bell is yours to ring, Wren — three tolls." }];
-  }
-  if (state.handsWarm) {
-    return [{ speaker: "Bram", text: "Feeling's back in my fingers, thanks to your fire. Let me at that rope before the cold changes its mind." }];
-  }
-  if (!state.metBram) {
-    const lines = [
-      { speaker: "Bram", text: "Evening, Wren. If you've come for the last ferry, you'll want the bell rung — and there's the rub." },
-      { speaker: "Bram", text: "The pull-rope snapped at dusk, and these hands of mine are too numb with cold to tie so much as a shoelace." },
-    ];
-    if (state.sawRope) {
-      lines.push({ speaker: "Bram", text: "You already saw the rope, didn't you. Sharp eyes. Your mother had those." });
-    }
-    if (state.fireLit) {
-      lines.push({ speaker: "Bram", text: "And you've lit my brazier before I even asked. Warmth first, then knots — somebody taught you right." });
-    }
-    lines.push({ speaker: "Bram", text: "No bell, no boat in this fog. That's the rule, and the river keeps it." });
-    return lines;
-  }
-  if (state.fireLit) {
-    return [{ speaker: "Bram", text: "That fire of yours is doing its work. Give my hands a moment by it, then ask me about the rope." }];
-  }
-  if (state.pettedCat) {
-    return [{ speaker: "Bram", text: "Miso let you scratch her ear? She bites everyone else on this pier. The cat has judged you and found you acceptable." }];
-  }
-  return [{ speaker: "Bram", text: "Still cold, still rope-less, still fog. A fine evening we're having, Wren." }];
-}
-
-export function bramTopicLines(topic, state) {
-  if (topic === "bell") {
-    if (state.ropeTied) return [{ speaker: "Bram", text: "The knot will hold. Ring her three times and keep your ears open." }];
-    if (state.handsWarm) return [{ speaker: "Bram", text: "Hands are warm, rope is waiting. Say the word and I'll tie it." }];
-    if (state.fireLit) return [{ speaker: "Bram", text: "The fire's lit — now let an old man thaw. Warm hands tie knots; numb ones tie excuses." }];
-    return [
-      { speaker: "Bram", text: "The rope snapped where it rubs the beam. Forty years of tolling will do that." },
-      { speaker: "Bram", text: "It wants a fisherman's knot, tied by hands that can feel. Mine can't — not in this cold." },
-    ];
-  }
-  if (topic === "fog") {
-    return [
-      { speaker: "Bram", text: "Fog like this, the boat steers by ear. Three tolls, spaced slow, and she finds the pier blind." },
-      { speaker: "Bram", text: "Your mother rang that bell the night you were born, did I ever tell you? Brought the midwife across through worse than this." },
-    ];
-  }
-  if (topic === "cat") {
-    if (state.pettedCat) {
-      return [{ speaker: "Bram", text: "Miso purrs for you. In twelve years she's purred for me twice, and once was a mistake." }];
-    }
-    return [{ speaker: "Bram", text: "Miso runs this pier; I merely work here. Mind her ears — she keeps grudges." }];
-  }
-  if (topic === "knot") {
-    return [
-      { speaker: "Bram", text: "There. Fisherman's knot, same as my father taught me. It'll hold till spring." },
-      { speaker: "Bram", text: "Now ring her, Wren. Three tolls, slow and sure." },
-    ];
-  }
-  return [{ speaker: "Bram", text: "Hm." }];
-}
-
-export function bramFarewellLines() {
-  return [{ speaker: "Bram", text: "Go on, then. I'll be here. The pier and I are in a long-term arrangement." }];
-}
-
-export function hintLineFor(state) {
-  if (state.ended) return "The ferry is here. Mind the step.";
-  if (state.ropeTied) return "Ring the bell three times. Slow and sure.";
-  if (state.handsWarm) return "Bram's hands are warm. Ask him about the rope.";
-  if (state.fireLit) return "The fire is lit. Talk to Bram — his hands need a moment by it.";
-  if (state.hasKindling) return "Use the flint striker on the brazier.";
-  if (state.metBram || state.sawRope) return "The brazier needs dry kindling. Bram's woodpile is right there.";
-  return "Talk to Bram, and look at the bell. The pier will tell you the rest.";
 }

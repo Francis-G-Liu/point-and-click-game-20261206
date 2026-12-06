@@ -1,8 +1,11 @@
-// scene.js — the painted pier: moonlit sky, fog, river, deck and props.
+// scene.js — the painted pier of Act One: moonlit sky, layered fog, the
+// river, the deck and its props, and the ferry answering through the murk.
 // Everything is drawn with canvas paths at runtime; there are no image
-// files. The bell frame is the focal point, rimmed with lantern light.
+// files. The bell frame is the focal point, the brazier its warm counter-
+// weight, and each bell toll visibly pushes the fog back a step.
 
 import { drawLantern } from "./characters.js";
+import { drawFogLayers, drawLampReflection, drawLightPool, drawTollPips } from "./effects.js";
 
 export const SCENE_WIDTH = 960;
 export const SCENE_HEIGHT = 400;
@@ -28,7 +31,7 @@ const STARS = (() => {
 })();
 
 /** Sky, moon, far shore, river and the approaching boat. */
-export function drawBackdrop(ctx, state, timeSeconds) {
+export function drawPierBackdrop(ctx, state, timeSeconds) {
   const sky = ctx.createLinearGradient(0, 0, 0, 215);
   sky.addColorStop(0, "#0a1130");
   sky.addColorStop(0.65, "#16265c");
@@ -45,10 +48,11 @@ export function drawBackdrop(ctx, state, timeSeconds) {
   }
 
   drawMoon(ctx);
+  drawMoonlightShaft(ctx);
   drawFarShore(ctx);
   drawRiver(ctx, state, timeSeconds);
-  if (state.boatProgress > 0) drawFerryBoat(ctx, state.boatProgress, timeSeconds);
-  drawFogBands(ctx, timeSeconds, 0.5);
+  if (state.boatProgress > 0) drawFerryBoat(ctx, state, timeSeconds);
+  drawFogLayers(ctx, timeSeconds, state.fogPart);
 }
 
 function drawMoon(ctx) {
@@ -71,6 +75,20 @@ function drawMoon(ctx) {
   ctx.fill();
 }
 
+/** A pale shaft of moonlight slanting down to the deck boards. */
+function drawMoonlightShaft(ctx) {
+  ctx.save();
+  ctx.fillStyle = "rgba(200, 220, 255, 0.05)";
+  ctx.beginPath();
+  ctx.moveTo(96, 84);
+  ctx.lineTo(128, 84);
+  ctx.lineTo(330, 400);
+  ctx.lineTo(210, 400);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawFarShore(ctx) {
   ctx.fillStyle = "#0d1838";
   ctx.beginPath();
@@ -82,7 +100,6 @@ function drawFarShore(ctx) {
   ctx.lineTo(960, 205);
   ctx.closePath();
   ctx.fill();
-  // a few lit windows on the far shore
   ctx.fillStyle = "rgba(255, 196, 96, 0.85)";
   for (const [x, y] of [[210, 190], [228, 193], [560, 188], [618, 191], [812, 189]]) {
     ctx.fillRect(x, y, 4, 5);
@@ -104,6 +121,11 @@ function drawRiver(ctx, state, timeSeconds) {
     ctx.fillStyle = `rgba(205, 224, 255, ${(0.20 - row * 0.016).toFixed(3)})`;
     ctx.fillRect(112 - width / 2 + wobble, y, width, 3);
   }
+  // the answering boat's lamp, reflected long before the boat is seen
+  if (state.boatProgress > 0.02) {
+    const boatX = 150 + state.boatProgress * 380;
+    drawLampReflection(ctx, boatX + 30, 244, timeSeconds, 0.4 + state.boatProgress * 0.6);
+  }
   // drifting ripple strokes
   ctx.strokeStyle = "rgba(140, 180, 230, 0.16)";
   ctx.lineWidth = 1.5;
@@ -117,8 +139,9 @@ function drawRiver(ctx, state, timeSeconds) {
   }
 }
 
-/** The ferry emerging from the fog, lantern first. progress: 0 far → 1 docked. */
-export function drawFerryBoat(ctx, progress, timeSeconds) {
+/** The ferry emerging from the fog, lantern first; docked, it rests at the pier. */
+export function drawFerryBoat(ctx, state, timeSeconds) {
+  const progress = state.boatProgress;
   const eased = progress * progress * (3 - 2 * progress);
   const x = 150 + eased * 380;
   const y = 232 + eased * 36 + Math.sin(timeSeconds * 1.4) * 1.5;
@@ -158,44 +181,52 @@ export function drawFerryBoat(ctx, progress, timeSeconds) {
   // the boat's lantern, seen long before the boat
   drawLantern(ctx, 30, -66, timeSeconds);
   ctx.restore();
-}
 
-function drawFogBands(ctx, timeSeconds, strength) {
-  ctx.save();
-  for (let band = 0; band < 4; band++) {
-    const y = 150 + band * 42;
-    const drift = Math.sin(timeSeconds * 0.22 + band * 1.7) * 26;
-    const gradient = ctx.createLinearGradient(0, y - 16, 0, y + 16);
-    gradient.addColorStop(0, "rgba(190, 205, 235, 0)");
-    gradient.addColorStop(0.5, `rgba(190, 205, 235, ${(0.13 * strength).toFixed(3)})`);
-    gradient.addColorStop(1, "rgba(190, 205, 235, 0)");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(-40 + drift, y - 16, SCENE_WIDTH + 80, 32);
+  // docked: a gangplank from the hull down to the pier boards
+  if (state.boatDocked) {
+    ctx.save();
+    ctx.fillStyle = "#5d4023";
+    ctx.beginPath();
+    ctx.moveTo(500, 286);
+    ctx.lineTo(592, 338);
+    ctx.lineTo(584, 350);
+    ctx.lineTo(492, 298);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#3f2a12";
+    ctx.lineWidth = 2;
+    for (let i = 1; i < 5; i++) {
+      const t = i / 5;
+      ctx.beginPath();
+      ctx.moveTo(500 + 92 * t, 286 + 52 * t);
+      ctx.lineTo(492 + 92 * t, 298 + 52 * t);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 /** Deck planks, posts and every prop Wren can use. */
 export function drawPierObjects(ctx, state, timeSeconds) {
-  drawDeck(ctx);
+  drawDeck(ctx, state, timeSeconds);
   drawWoodpile(ctx);
+  drawFishBarrel(ctx, state);
   drawNoticeBoard(ctx);
-  drawBarrelAndRope(ctx);
+  drawBarrelRopeCoil(ctx);
   drawBrazier(ctx, state, timeSeconds);
   drawBellFrame(ctx, state, timeSeconds);
   drawPostLantern(ctx, timeSeconds);
+  if (state.ropeTied && !state.boatDocked) drawTollPips(ctx, 700, 52, state.bellRings);
 }
 
-function drawDeck(ctx) {
+function drawDeck(ctx, state, timeSeconds) {
   const deck = ctx.createLinearGradient(0, DECK_Y, 0, SCENE_HEIGHT);
   deck.addColorStop(0, "#4a3520");
   deck.addColorStop(1, "#2c1f12");
   ctx.fillStyle = deck;
   ctx.fillRect(0, DECK_Y, SCENE_WIDTH, SCENE_HEIGHT - DECK_Y);
-  // edge beam catching the moonlight
   ctx.fillStyle = "#6b4e2e";
   ctx.fillRect(0, DECK_Y, SCENE_WIDTH, 5);
-  // plank seams, converging toward the water
   ctx.strokeStyle = "rgba(20, 12, 4, 0.55)";
   ctx.lineWidth = 2;
   for (let i = 0; i <= 12; i++) {
@@ -212,13 +243,19 @@ function drawDeck(ctx) {
     ctx.lineTo(SCENE_WIDTH, y);
     ctx.stroke();
   }
-  // mooring posts dropping into the river
+  // wet sheen: light streaks smeared down the boards under each lamp
+  ctx.fillStyle = "rgba(255, 196, 96, 0.07)";
+  ctx.fillRect(624, DECK_Y + 6, 16, 90);
+  if (state.fireLit) {
+    ctx.fillStyle = "rgba(255, 150, 60, 0.09)";
+    ctx.fillRect(152, DECK_Y + 6, 26, 94);
+    drawLightPool(ctx, 164, 348, 120, timeSeconds, true);
+  }
   ctx.fillStyle = "#33240f";
   for (const x of [60, 330, 620, 905]) ctx.fillRect(x, DECK_Y - 12, 12, 26);
 }
 
 function drawWoodpile(ctx) {
-  // stacked logs under a tarp corner
   const rows = [
     { y: 348, xs: [262, 288, 314, 340] },
     { y: 330, xs: [274, 300, 326] },
@@ -251,6 +288,31 @@ function drawWoodpile(ctx) {
   ctx.fill();
 }
 
+/** The fish barrel: Miso's larder, and the side quest's first step. */
+function drawFishBarrel(ctx, state) {
+  ctx.fillStyle = "#5d4023";
+  ctx.beginPath();
+  ctx.ellipse(386, 344, 17, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#2c1f12";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(386, 332, 16, 5, 0, 0, Math.PI);
+  ctx.ellipse(386, 356, 16, 5, 0, 0, Math.PI);
+  ctx.stroke();
+  if (!state.hasFish && !state.fedCat) {
+    // one dried fish poking out of the top, silver in the moonlight
+    ctx.fillStyle = "#b9c6de";
+    ctx.beginPath();
+    ctx.moveTo(378, 324);
+    ctx.quadraticCurveTo(386, 310, 394, 322);
+    ctx.lineTo(398, 314);
+    ctx.lineTo(396, 326);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 function drawNoticeBoard(ctx) {
   ctx.fillStyle = "#33240f";
   ctx.fillRect(430, 196, 9, 110);
@@ -260,7 +322,6 @@ function drawNoticeBoard(ctx) {
   ctx.strokeStyle = "#3f2a12";
   ctx.lineWidth = 3;
   ctx.strokeRect(418, 142, 100, 66);
-  // little pitched roof
   ctx.fillStyle = "#274b5e";
   ctx.beginPath();
   ctx.moveTo(410, 144);
@@ -268,7 +329,6 @@ function drawNoticeBoard(ctx) {
   ctx.lineTo(526, 144);
   ctx.closePath();
   ctx.fill();
-  // pinned timetable + notes
   ctx.fillStyle = "#efe6cf";
   ctx.fillRect(428, 152, 52, 46);
   ctx.fillStyle = "#26304f";
@@ -283,18 +343,7 @@ function drawNoticeBoard(ctx) {
   ctx.fillRect(486, 180, 24, 16);
 }
 
-function drawBarrelAndRope(ctx) {
-  ctx.fillStyle = "#5d4023";
-  ctx.beginPath();
-  ctx.ellipse(386, 344, 17, 24, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#2c1f12";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.ellipse(386, 332, 16, 5, 0, 0, Math.PI);
-  ctx.ellipse(386, 356, 16, 5, 0, 0, Math.PI);
-  ctx.stroke();
-  // coiled rope by the bell post
+function drawBarrelRopeCoil(ctx) {
   ctx.strokeStyle = "#c9a86a";
   ctx.lineWidth = 4;
   for (const r of [15, 10, 5]) {
@@ -308,16 +357,15 @@ function drawBrazier(ctx, state, timeSeconds) {
   const cx = 164;
   const bowlY = 316;
   if (state.fireLit) {
-    const glow = ctx.createRadialGradient(cx, bowlY - 14, 4, cx, bowlY - 14, 110);
-    glow.addColorStop(0, "rgba(255, 150, 60, 0.42)");
+    const glow = ctx.createRadialGradient(cx, bowlY - 14, 4, cx, bowlY - 14, 125);
+    glow.addColorStop(0, "rgba(255, 150, 60, 0.44)");
     glow.addColorStop(1, "rgba(255, 150, 60, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(cx, bowlY - 14, 110, 0, Math.PI * 2);
+    ctx.arc(cx, bowlY - 14, 125, 0, Math.PI * 2);
     ctx.fill();
     drawFlames(ctx, cx, bowlY - 6, timeSeconds);
   }
-  // tripod + iron bowl
   ctx.strokeStyle = "#1c2130";
   ctx.lineWidth = 5;
   ctx.lineCap = "round";
@@ -366,7 +414,6 @@ function drawBellFrame(ctx, state, timeSeconds) {
   ctx.fillRect(660, postTopY, 13, deckBottomY - postTopY);
   ctx.fillRect(727, postTopY, 13, deckBottomY - postTopY);
   ctx.fillRect(646, postTopY - 8, 108, 13);
-  // cross brace
   ctx.strokeStyle = "#33240f";
   ctx.lineWidth = 7;
   ctx.beginPath();
@@ -403,14 +450,15 @@ function drawBellFrame(ctx, state, timeSeconds) {
   ctx.lineWidth = 3.5;
   ctx.lineCap = "round";
   if (state.ropeTied) {
+    const pullDip = state.bellSwing * 10;
     ctx.beginPath();
     ctx.moveTo(700, 140);
-    ctx.quadraticCurveTo(706, 220, 700, 300);
+    ctx.quadraticCurveTo(706, 220 + pullDip, 700, 300 + pullDip * 0.6);
     ctx.lineTo(742, 336);
     ctx.stroke();
     ctx.fillStyle = "#e8b34b";
     ctx.beginPath();
-    ctx.arc(702, 196, 5, 0, Math.PI * 2);
+    ctx.arc(702, 196 + pullDip * 0.5, 5, 0, Math.PI * 2);
     ctx.fill();
   } else {
     ctx.beginPath();
@@ -419,7 +467,6 @@ function drawBellFrame(ctx, state, timeSeconds) {
     ctx.moveTo(700, 236);
     ctx.quadraticCurveTo(708, 282, 742, 336);
     ctx.stroke();
-    // frayed ends
     ctx.lineWidth = 1.6;
     for (const [x, y, dx] of [[700, 204, -5], [700, 204, 0], [700, 204, 5], [700, 236, -4], [700, 236, 4]]) {
       ctx.beginPath();
@@ -435,14 +482,4 @@ function drawPostLantern(ctx, timeSeconds) {
   ctx.fillRect(606, 190, 9, 182);
   ctx.fillRect(606, 186, 30, 7);
   drawLantern(ctx, 632, 194, timeSeconds);
-}
-
-/** Low fog wisps drifting across the deck, drawn over the characters' feet. */
-export function drawForegroundFog(ctx, timeSeconds) {
-  drawFogBands(ctx, timeSeconds * 0.7 + 4, 0.35);
-  const vignette = ctx.createRadialGradient(480, 200, 320, 480, 200, 640);
-  vignette.addColorStop(0, "rgba(3, 5, 14, 0)");
-  vignette.addColorStop(1, "rgba(3, 5, 14, 0.42)");
-  ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, SCENE_WIDTH, SCENE_HEIGHT);
 }

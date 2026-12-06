@@ -1,5 +1,7 @@
 /* The Last Ferry Bell — page chrome: HUD, dialogue strip and satchel bar.
-   The painted scene itself is drawn on the canvas by src/scene.js. */
+   The painted scenes are drawn on the canvas by src/scene.js and
+   src/ferry.js. The stage cursor changes with the hovered verb: an eye for
+   looking, a hand for using, a speech mark for talking, a paw for Miso. */
 
 :root {
   --ink: #eef2ff;
@@ -9,6 +11,7 @@
   --brass: #e8b34b;
   --ember: #ff8a3d;
   --teal: #37b8a6;
+  --shawl: #b06a8a;
 }
 
 * { box-sizing: border-box; }
@@ -87,18 +90,21 @@ body {
 #stage-wrap { position: relative; width: 960px; height: 400px; }
 
 #stage { display: block; width: 960px; height: 400px; cursor: default; }
-#stage.hotspot-hover { cursor: pointer; }
+#stage.verb-use { cursor: pointer; }
+#stage.verb-look { cursor: help; }
+#stage.verb-talk { cursor: text; }
+#stage.verb-pet { cursor: pointer; }
 
 #hover-tag {
   position: absolute;
   pointer-events: none;
-  background: rgba(10, 14, 30, 0.92);
+  background: rgba(10, 14, 30, 0.94);
   border: 1px solid var(--brass);
   color: var(--brass);
   font-size: 13px;
   padding: 2px 8px;
   border-radius: 4px;
-  transform: translate(-50%, -130%);
+  transform: translate(-50%, -150%);
   white-space: nowrap;
   z-index: 3;
 }
@@ -108,9 +114,9 @@ body {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 460px;
+  width: 480px;
   text-align: center;
-  background: rgba(12, 17, 36, 0.94);
+  background: rgba(12, 17, 36, 0.95);
   border: 1px solid var(--brass);
   border-radius: 10px;
   padding: 22px 26px 18px;
@@ -125,7 +131,7 @@ body {
 }
 
 #end-text { margin: 0 0 6px; font-size: 16px; line-height: 1.45; }
-#end-stats { margin: 0 0 14px; font-size: 13px; color: var(--ink-dim); }
+#end-stats { margin: 0 0 14px; font-size: 13px; color: var(--ink-dim); line-height: 1.5; }
 
 /* ---- Dialogue ---- */
 
@@ -154,6 +160,7 @@ body {
 }
 
 #speaker-chip.bram { background: var(--brass); }
+#speaker-chip.sela { background: var(--shawl); color: #fff2f7; }
 #speaker-chip.narrator { background: #8d9cc9; }
 
 #dialogue-text {
