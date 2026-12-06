@@ -78,6 +78,30 @@ button:disabled { opacity: 0.45; cursor: default; }
   position: absolute; right: 12px; top: 12px; width: 320px; z-index: 6;
   background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 8px; padding: 12px;
 }
+
+/* The epilogue's choice: centred, unhurried, impossible to miss. */
+#choice-panel {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 430px; z-index: 7; text-align: center;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 10px;
+  padding: 18px 20px 14px; box-shadow: 0 0 34px rgba(255, 196, 107, 0.25);
+}
+#choice-panel[hidden] { display: none; }
+#choice-label { margin: 0 0 12px; font-size: 20px; color: var(--accent-soft); letter-spacing: 0.04em; }
+#choice-panel button { display: block; width: 100%; margin: 0 0 8px; padding: 11px 12px; font-size: 15px; }
+#choice-panel .panel-note { margin: 6px 0 0; }
+
+/* Large text: the reading surfaces grow; the painted stage does not. */
+body.text-large #dialogue-text { font-size: 21px; line-height: 1.5; }
+body.text-large #dialogue-speaker { font-size: 15px; }
+body.text-large #hover-preview { font-size: 17px; }
+body.text-large #topics-list button, body.text-large #chapters-list button { font-size: 17px; padding: 9px 12px; }
+body.text-large #topics-label, body.text-large #chapters-panel h2 { font-size: 18px; }
+body.text-large #choice-label { font-size: 24px; }
+body.text-large #choice-panel button { font-size: 18px; }
+body.text-large #ending-lines p { font-size: 20px; }
+body.text-large #ending-echoes p { font-size: 16px; }
+body.text-large #howto p, body.text-large #inventory-note { font-size: 15px; }
 #topics-label, #chapters-panel h2 { margin: 0 0 8px; font-size: 15px; color: var(--accent-soft); }
 #topics-list, #chapters-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 #topics-list button, #chapters-list button { text-align: left; font-size: 14px; padding: 7px 10px; }

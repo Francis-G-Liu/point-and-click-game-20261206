@@ -4,12 +4,14 @@
 // hotspot previews its verb (near-misses snap magnetically); the cursor
 // badge carries the verb with it. The keyboard can do everything the
 // mouse can, items drag onto hotspots, acts open under title cards, and
-// a minute of stillness earns an in-character hint.
+// a minute of stillness earns an in-character hint. v5 adds the memory
+// room's doorway, the epilogue's ending-choice panel, and two reader
+// settings on the toolbar: large text and calmer motion.
 
 import { createGameState } from './state.js';
 import { visibleHotspots, hotspotAt, previewFor } from './hotspots.js';
-import { interact, reactionFor } from './story.js';
-import { bramTopics, selaTopics, endingLines, choiceEchoes } from './memory.js';
+import { interact, reactionFor, endingChoiceBeats } from './story.js';
+import { bramTopics, selaTopics, endingLines, endingTitle, choiceEchoes } from './memory.js';
 import { DialoguePlayer } from './dialogue.js';
 import { renderInventory } from './inventory.js';
 import { renderChapters, jumpToChapter } from './chapters.js';
@@ -19,8 +21,9 @@ import { drawJettyScene } from './jetty.js';
 import { drawDeckScene } from './deck.js';
 import { drawShoreScene } from './shore.js';
 import { drawEpilogueScene } from './epilogue.js';
+import { drawMemoryRoomScene } from './memoryroom.js';
 import { drawWren } from './people.js';
-import { drawHotspotHints, drawVignette, updateParticles, drawParticles, spawnSparks } from './ambience.js';
+import { drawHotspotHints, drawVignette, updateParticles, drawParticles, spawnSparks, setCalmMotion } from './ambience.js';
 import { playSfx, setSoundEnabled } from './audio.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -39,8 +42,12 @@ const els = {
   chaptersPanel: document.getElementById('chapters-panel'),
   chaptersList: document.getElementById('chapters-list'),
   ending: document.getElementById('ending'),
+  endingTitle: document.getElementById('ending-title'),
   endingLines: document.getElementById('ending-lines'),
   endingEchoes: document.getElementById('ending-echoes'),
+  choice: document.getElementById('choice-panel'),
+  choiceCross: document.getElementById('btn-choice-cross'),
+  choiceStay: document.getElementById('btn-choice-stay'),
 };
 
 const ACT_TITLES = {
@@ -55,6 +62,30 @@ const dialogue = new DialoguePlayer(els, null);
 let hovered = null;
 let pendingInteract = null;
 let topicResolver = null;
+let choiceOpen = false;
+let choiceResolver = null;
+
+// Reader settings live in state (so chapters carry them) and take effect
+// here: large text scales the reading surfaces, calmer motion rests the
+// ambient systems. Both buttons say what they will do next.
+function applyReaderSettings() {
+  document.body.classList.toggle('text-large', state.textLarge);
+  setCalmMotion(state.reduceMotion);
+  document.getElementById('btn-text').textContent = state.textLarge ? 'Text: large' : 'Text: normal';
+  document.getElementById('btn-motion').textContent = state.reduceMotion ? 'Motion: calm' : 'Motion: full';
+}
+
+function toggleTextSize() {
+  state.textLarge = !state.textLarge;
+  applyReaderSettings();
+  playSfx('click');
+}
+
+function toggleMotion() {
+  state.reduceMotion = !state.reduceMotion;
+  applyReaderSettings();
+  playSfx('click');
+}
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -81,7 +112,7 @@ function refreshInventory() {
 
 function updatePreview() {
   const spot = hovered ?? focusedHotspot(state);
-  if (spot && !dialogue.active && !dialogue.topicsOpen) {
+  if (spot && !dialogue.active && !dialogue.topicsOpen && !choiceOpen) {
     els.preview.textContent = previewFor(state, spot);
     els.preview.classList.add('visible');
   } else {
@@ -165,6 +196,21 @@ async function runBeats(beats) {
       refreshInventory();
     } else if (beat.topics) {
       await runTopics(beat.topics);
+    } else if (beat.scene) {
+      // through the lighthouse door, either way: a breath of darkness,
+      // then the other room, with Wren placed by its threshold
+      await wait(280);
+      state.scene = beat.scene;
+      state.player.x = beat.scene === 'memory' ? 470 : 604;
+      state.player.tx = state.player.x;
+      state.player.walking = false;
+      state.focusIndex = -1;
+      pendingInteract = null;
+      hovered = null;
+      refreshInventory();
+    } else if (beat.choice) {
+      const picked = await runEndingChoice();
+      await runBeats(endingChoiceBeats(state, picked));
     } else if (beat.ending) {
       showEnding();
     }
@@ -190,8 +236,41 @@ async function runTopics(npc) {
   dialogue.closeTopics();
 }
 
+// The epilogue's choice panel: two real buttons, keyboard-reachable,
+// no way to dismiss it without deciding — the night ends one way or the
+// other, and Wren is the one who ends it.
+function runEndingChoice() {
+  return new Promise((resolve) => {
+    choiceOpen = true;
+    choiceResolver = resolve;
+    els.choice.hidden = false;
+    els.choiceCross.focus();
+  });
+}
+
+function pickEndingChoice(choice) {
+  if (!choiceOpen || !choiceResolver) return;
+  const resolve = choiceResolver;
+  choiceResolver = null;
+  choiceOpen = false;
+  els.choice.hidden = true;
+  playSfx('click');
+  resolve(choice);
+}
+
+els.choiceCross.addEventListener('click', () => pickEndingChoice('cross'));
+els.choiceStay.addEventListener('click', () => pickEndingChoice('stay'));
+els.choice.addEventListener('keydown', (evt) => {
+  if (evt.key === 'ArrowDown' || evt.key === 'ArrowUp' || evt.key === 'Tab') {
+    evt.preventDefault();
+    const next = document.activeElement === els.choiceCross ? els.choiceStay : els.choiceCross;
+    next.focus();
+  }
+});
+
 function showEnding() {
   state.flags.ended = true;
+  els.endingTitle.textContent = endingTitle(state);
   els.endingLines.innerHTML = '';
   for (const line of endingLines(state)) {
     const p = document.createElement('p');
@@ -216,7 +295,7 @@ async function startInteract(hotspot, itemId) {
 }
 
 function activateHotspot(spot, hurry = false) {
-  if (state.busy || dialogue.active || dialogue.topicsOpen || !els.ending.hidden) return;
+  if (state.busy || dialogue.active || dialogue.topicsOpen || choiceOpen || !els.ending.hidden) return;
   showBubble(reactionFor(state, spot.id));
   playSfx('click');
   pendingInteract = { hotspot: spot, itemId: state.selectedItem };
@@ -250,7 +329,7 @@ canvas.addEventListener('mousemove', (evt) => {
 
 canvas.addEventListener('click', (evt) => {
   if (dialogue.active) { dialogue.advance(); return; }
-  if (dialogue.topicsOpen || state.busy || !els.ending.hidden) return;
+  if (dialogue.topicsOpen || choiceOpen || state.busy || !els.ending.hidden) return;
   const { x, y } = canvasPos(evt);
   state.fx.ripples.push({ x, y, age: 0 });
   const spot = hotspotAt(state, x, y, 22);
@@ -299,6 +378,8 @@ async function giveHintNow() {
 
 document.getElementById('btn-hints').addEventListener('click', toggleHints);
 document.getElementById('btn-hint').addEventListener('click', giveHintNow);
+document.getElementById('btn-text').addEventListener('click', toggleTextSize);
+document.getElementById('btn-motion').addEventListener('click', toggleMotion);
 document.getElementById('btn-sound').addEventListener('click', (e) => {
   state.soundOn = !state.soundOn;
   setSoundEnabled(state.soundOn);
@@ -345,6 +426,8 @@ installKeyboard(state, dialogue, {
   },
   onInventoryChanged: () => { refreshInventory(); updatePreview(); },
   toggleHints,
+  toggleTextSize,
+  toggleMotion,
   jumpChapter: (n) => {
     if (n <= state.chaptersUnlocked && !state.busy) {
       jumpToChapter(state, n);
@@ -401,7 +484,7 @@ function frame(ts) {
     state.fx.ferryDrift = Math.min(0.45, state.fx.ferryDrift + dt * 0.008);
   }
   // idle hints: a minute without progress earns an in-character nudge
-  const canSpeak = !state.busy && !dialogue.active && !dialogue.topicsOpen && els.ending.hidden && !state.player.walking;
+  const canSpeak = !state.busy && !dialogue.active && !dialogue.topicsOpen && !choiceOpen && els.ending.hidden && !state.player.walking;
   const hintLines = pollIdleHint(state, canSpeak);
   if (hintLines) {
     state.busy = true;
@@ -409,9 +492,10 @@ function frame(ts) {
   }
   if (state.act === 1) drawJettyScene(ctx, state, t);
   else if (state.act === 2) drawDeckScene(ctx, state, t);
+  else if (state.act === 3 && state.scene === 'memory') drawMemoryRoomScene(ctx, state, t);
   else if (state.act === 3) drawShoreScene(ctx, state, t);
   else drawEpilogueScene(ctx, state, t);
-  if (state.hintsOn && !dialogue.topicsOpen) {
+  if (state.hintsOn && !dialogue.topicsOpen && !choiceOpen) {
     drawHotspotHints(ctx, visibleHotspots(state), t, hovered?.id ?? null, focusedHotspot(state)?.id ?? null);
   }
   drawWren(ctx, state.player, t, state.act === 1 && !state.flags.handsWarm);
@@ -429,6 +513,7 @@ async function intro() {
   ]);
 }
 
-window.__ferryGame = { state, dialogue, version: 'v4' };
+window.__ferryGame = { state, dialogue, version: 'v5' };
+applyReaderSettings();
 requestAnimationFrame(frame);
 intro();

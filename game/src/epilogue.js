@@ -5,7 +5,7 @@
 // grey of dawn creeps into the sky's edge — the night is nearly spent,
 // and both ends of it are lit.
 
-import { drawSky, drawWater, drawFog, drawGlow, drawBeaconBeam, drawLampEchoRing, beamPulseAt, drawLightPool } from './ambience.js';
+import { drawSky, drawWater, drawFog, drawGlow, drawBeaconBeam, drawLampEchoRing, beamPulseAt, drawLightPool, drawWetReflection, drawJettyLamp, isCalm } from './ambience.js';
 import { drawBram, drawSela, drawMiso } from './people.js';
 
 function drawEpilogueGround(ctx) {
@@ -78,10 +78,44 @@ function drawBurningBeacon(ctx, t) {
   drawLightPool(ctx, 661, 420, 150, t, '255,224,150');
 }
 
+// Dawn keeps time with the goodbyes: each farewell heard lets a little
+// more grey into the sky, the ferry's leaving lets in more, and staying
+// for the last task lets the morning arrive in full — the keeper's dawn
+// is brighter than the crossing's, because somebody stayed to see it.
+function dawnAmount(state) {
+  const f = state.flags;
+  let dawn = 0.18 + state.fx.ferryDrift * 0.9;
+  if (f.heardBramFarewell) dawn += 0.10;
+  if (f.heardSelaFarewell) dawn += 0.10;
+  if (f.heardMisoFarewell) dawn += 0.06;
+  if (f.ferryFarewell) dawn += 0.14;
+  if (f.jettyLampLit) dawn += 0.22;
+  if (f.lastTaskDone) dawn += 0.12;
+  return Math.min(1, dawn);
+}
+
+// Two early birds cross the brightening sky once the dawn is well in —
+// the river's day shift, clocking on.
+function drawDawnBirds(ctx, t, dawn) {
+  if (dawn < 0.55) return;
+  ctx.strokeStyle = 'rgba(30,34,54,0.8)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for (let i = 0; i < 2; i++) {
+    const bx = ((t * (isCalm() ? 6 : 22) + i * 190) % 1100) - 70;
+    const by = 92 + i * 26 + (isCalm() ? 0 : Math.sin(t * 1.6 + i * 2) * 5);
+    const flap = isCalm() ? 3 : Math.sin(t * 7 + i * 2.4) * 4;
+    ctx.beginPath();
+    ctx.moveTo(bx - 9, by + flap);
+    ctx.quadraticCurveTo(bx - 3, by - 3, bx, by);
+    ctx.quadraticCurveTo(bx + 3, by - 3, bx + 9, by + flap);
+    ctx.stroke();
+  }
+}
+
 export function drawEpilogueScene(ctx, state, t) {
   const f = state.flags;
-  const dawn = Math.min(1, state.fx.ferryDrift * 1.4 + 0.25);
+  const dawn = dawnAmount(state);
   drawSky(ctx, t, dawn);
+  drawDawnBirds(ctx, t, dawn);
   // the home jetty across the water: Bram at his brazier, waving
   ctx.fillStyle = '#141c36';
   ctx.beginPath(); ctx.moveTo(0, 306); ctx.quadraticCurveTo(200, 288, 420, 304); ctx.lineTo(420, 330); ctx.lineTo(0, 330); ctx.closePath(); ctx.fill();
@@ -93,9 +127,14 @@ export function drawEpilogueScene(ctx, state, t) {
   ctx.scale(0.32, 0.32);
   drawBram(ctx, 0, 0, t, true, 'proud');
   ctx.restore();
-  drawWater(ctx, t, 316, 820, [{ x: 130 - state.fx.ferryDrift * 210 }, { x: 661 }]);
+  drawWater(ctx, t, 316, 820, [{ x: 130 - state.fx.ferryDrift * 210 }, { x: 661 }, ...(f.jettyLampLit ? [{ x: 331 }] : [])]);
   drawDepartingFerry(ctx, state, t);
   drawEpilogueGround(ctx);
+  // the jetty lamp: dark until the stay ending lights it, then a fourth
+  // light on the home water — one to stay by
+  drawJettyLamp(ctx, 307, 428, f.jettyLampLit, t);
+  drawWetReflection(ctx, 819, 458, t, true);
+  drawWetReflection(ctx, state.player.x, 458, t, state.player.x > 520 || f.jettyLampLit);
   drawBurningBeacon(ctx, t);
   if (f.catFed) drawMiso(ctx, 560, 428, t, true);
   drawSela(ctx, 819, 452, t, true);

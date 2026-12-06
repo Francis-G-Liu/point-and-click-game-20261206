@@ -4,7 +4,7 @@
 // over home water. Drizzle, the moored ferry, and Bram's distant brazier
 // across the river close the visual rhyme with Act One.
 
-import { drawSky, drawWater, drawFog, drawGlow, drawBeaconBeam, drawDrizzle, drawLightPool } from './ambience.js';
+import { drawSky, drawWater, drawFog, drawGlow, drawBeaconBeam, drawDrizzle, drawLightPool, drawWetReflection, drawJettyLamp, isCalm } from './ambience.js';
 import { drawSela, drawMiso } from './people.js';
 
 function drawShoreGround(ctx) {
@@ -139,9 +139,29 @@ function drawBeacon(ctx, state, t) {
     ctx.beginPath(); ctx.arc(654, 164, 7, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(669, 180, 6, 0, Math.PI * 2); ctx.fill();
   }
-  // door
+  // door — lamplight breathes under it: the memory room is awake inside
   ctx.fillStyle = '#2c2f3a';
   ctx.fillRect(648, 356, 26, 56);
+  ctx.strokeStyle = '#22263a'; ctx.lineWidth = 2;
+  ctx.strokeRect(648, 356, 26, 56);
+  const doorGlow = 0.3 + 0.15 * Math.sin(t * 1.7);
+  ctx.fillStyle = `rgba(255,196,107,${doorGlow.toFixed(3)})`;
+  ctx.fillRect(650, 409, 22, 3);
+  ctx.fillStyle = '#c9a86a';
+  ctx.beginPath(); ctx.arc(668, 386, 2.6, 0, Math.PI * 2); ctx.fill();
+}
+
+// Rain rings in the shore puddles — small weather, answering the drizzle.
+function drawPuddleRings(ctx, t) {
+  ctx.strokeStyle = 'rgba(200,216,255,0.35)'; ctx.lineWidth = 1.4;
+  const spots = [[120, 478], [330, 496], [520, 472], [800, 490]];
+  for (let i = 0; i < spots.length; i++) {
+    const [px, py] = spots[i];
+    const phase = isCalm() ? 0.5 : (t * 0.6 + i * 0.27) % 1;
+    ctx.globalAlpha = 0.5 * (1 - phase);
+    ctx.beginPath(); ctx.ellipse(px, py, 4 + phase * 14, 1.4 + phase * 4, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 }
 
 export function drawShoreScene(ctx, state, t) {
@@ -156,6 +176,11 @@ export function drawShoreScene(ctx, state, t) {
   drawWater(ctx, t, 316, 820, [{ x: 226 }, ...(f.beaconLit ? [{ x: 661 }] : [])]);
   drawMooredFerry(ctx, state, t);
   drawShoreGround(ctx);
+  drawPuddleRings(ctx, t);
+  // the far-shore jetty lamp, dark tonight — somebody's last task, later
+  drawJettyLamp(ctx, 307, 428, false, t);
+  drawWetReflection(ctx, 819, 458, t, f.beaconLit);
+  drawWetReflection(ctx, state.player.x, 458, t, f.beaconLit && state.player.x > 520);
   drawRainBarrel(ctx, state, t);
   drawShoreCrate(ctx, state);
   drawShoreBoard(ctx, state);

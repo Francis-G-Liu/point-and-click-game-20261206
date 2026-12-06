@@ -3,7 +3,65 @@
 // beam, and the small particle systems (embers, sparks, ripples, toll
 // rings, reaction bubbles) that make the night feel alive. Plus the
 // vignette, the keyboard focus ring, and the beam's echo on the water
-// where the ferry's lamp answers it.
+// where the ferry's lamp answers it. v5 adds a calmer-motion switch (the
+// rain thins, the fog holds still, sparks and embers rest), wet-plank
+// reflections under the characters, and the far-shore jetty lamp — dark
+// all night until Wren chooses to stay and light it.
+
+// Calmer motion: one module-level switch the main loop sets from state,
+// so every ambient system can rest without threading a flag through each
+// draw call. Static light stays; movement is what calms down.
+let calmMotion = false;
+
+export function setCalmMotion(on) {
+  calmMotion = !!on;
+}
+
+export function isCalm() {
+  return calmMotion;
+}
+
+// A character's reflection in wet planks or still shore water: a soft,
+// wavering mirror-smudge under the feet, warmer where lamplight reaches.
+export function drawWetReflection(ctx, x, y, t, warm = false) {
+  const wob = calmMotion ? 0 : Math.sin(t * 2.1 + x * 0.05) * 3;
+  ctx.save();
+  ctx.translate(x + wob, y);
+  ctx.scale(1, 0.32);
+  const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 52);
+  g.addColorStop(0, warm ? 'rgba(255,196,107,0.30)' : 'rgba(168,200,240,0.26)');
+  g.addColorStop(1, 'rgba(168,200,240,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(20,26,48,0.35)';
+  ctx.beginPath(); ctx.ellipse(0, 6, 16, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// The far-shore jetty lamp: a plain iron post with a caged lantern. Dark
+// through Acts III and the epilogue's farewells; lit only on the stay
+// ending, where it becomes the night's fourth light — one to stay by.
+export function drawJettyLamp(ctx, x, y, lit, t) {
+  ctx.strokeStyle = '#22263a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 78); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, y - 78); ctx.quadraticCurveTo(x + 14, y - 86, x + 24, y - 78); ctx.stroke();
+  ctx.strokeStyle = '#22263a'; ctx.lineWidth = 3;
+  ctx.strokeRect(x + 12, y - 78, 24, 30);
+  if (lit) {
+    const flick = calmMotion ? 0 : Math.sin(t * 9.5) * 1.2;
+    drawGlow(ctx, x + 24, y - 63, 84, '255,196,107', 0.45);
+    ctx.fillStyle = '#ffd98a';
+    ctx.beginPath(); ctx.ellipse(x + 24, y - 62, 6, 10 + flick, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3d0';
+    ctx.beginPath(); ctx.ellipse(x + 24, y - 59, 3, 5, 0, 0, Math.PI * 2); ctx.fill();
+    drawLightPool(ctx, x + 24, y + 8, 84, t, '255,196,107');
+  } else {
+    ctx.fillStyle = '#2a2c38';
+    ctx.fillRect(x + 15, y - 75, 18, 24);
+    ctx.fillStyle = 'rgba(200,216,255,0.25)';
+    ctx.fillRect(x + 17, y - 73, 6, 8);
+  }
+}
 
 export function seededRand(seed) {
   let s = seed >>> 0;
@@ -32,7 +90,7 @@ export function drawSky(ctx, t, dawn = 0) {
   ctx.globalAlpha = 1;
   // a shooting star, now and then, for whoever is looking up
   const meteor = (t % 23) / 1.1;
-  if (meteor < 1) {
+  if (!calmMotion && meteor < 1) {
     const mx0 = 180 + meteor * 260, my0 = 44 + meteor * 70;
     const tail = ctx.createLinearGradient(mx0, my0, mx0 - 54, my0 - 15);
     tail.addColorStop(0, `rgba(238,241,248,${(0.85 * (1 - meteor)).toFixed(3)})`);
@@ -122,10 +180,11 @@ export function drawWater(ctx, t, y0, glitterX = 820, reflections = []) {
 
 export function drawFog(ctx, t, density) {
   if (density <= 0.02) return;
+  const drift = calmMotion ? 0.12 : 1;
   const layers = [
-    { y: 268, w: 190, h: 30, speed: 6, alpha: 0.16 },
-    { y: 308, w: 230, h: 38, speed: -9, alpha: 0.20 },
-    { y: 354, w: 260, h: 44, speed: 12, alpha: 0.16 },
+    { y: 268, w: 190, h: 30, speed: 6 * drift, alpha: 0.16 },
+    { y: 308, w: 230, h: 38, speed: -9 * drift, alpha: 0.20 },
+    { y: 354, w: 260, h: 44, speed: 12 * drift, alpha: 0.16 },
   ];
   for (let li = 0; li < layers.length; li++) {
     const layer = layers[li];
@@ -150,10 +209,12 @@ export function drawDrizzle(ctx, t) {
   ctx.strokeStyle = 'rgba(190,205,235,0.4)';
   ctx.lineWidth = 1.2;
   const rand = seededRand(99);
+  const drops = calmMotion ? 18 : 70;
+  const fall = calmMotion ? 55 : 190;
   ctx.beginPath();
-  for (let i = 0; i < 70; i++) {
-    const rx = (rand() * 960 + t * 30) % 960;
-    const ry = (rand() * 540 + t * 190 * (0.7 + rand() * 0.6)) % 540;
+  for (let i = 0; i < drops; i++) {
+    const rx = (rand() * 960 + t * (calmMotion ? 6 : 30)) % 960;
+    const ry = (rand() * 540 + t * fall * (0.7 + rand() * 0.6)) % 540;
     ctx.moveTo(rx, ry); ctx.lineTo(rx - 2, ry + 9);
   }
   ctx.stroke();
@@ -332,7 +393,7 @@ export function drawParticles(ctx, state, t) {
   if (state.act === 1 && state.flags.fireLit) {
     const rand = seededRand(31);
     ctx.fillStyle = 'rgba(255,170,90,0.8)';
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < (calmMotion ? 4 : 14); i++) {
       const ex = 132 + (rand() - 0.5) * 40 + Math.sin(t * 2 + i * 2.1) * 5;
       const ey = 352 - ((t * 26 + i * 13) % 64);
       ctx.globalAlpha = 0.25 + 0.6 * (1 - (352 - ey) / 64);

@@ -149,12 +149,21 @@ const HINT_LINES = {
 };
 
 // The hint for the current stage at the current level, as dialogue lines.
+// Inside the memory room the nudge first points at the door — the room is
+// for reading, and the beacon's work waits outside it.
 export function hintLinesFor(state, level) {
   const stage = nextObjective(state);
   if (!stage) return null;
   const lines = HINT_LINES[stage];
   if (!lines) return null;
-  return [lines[Math.min(level, lines.length - 1)]];
+  const picked = lines[Math.min(level, lines.length - 1)];
+  if (state.act === 3 && state.scene === 'memory') {
+    return [
+      ['Sela', 'Take your time with the room, Wren — but the beacon’s work is outside that door, and the wind isn’t getting kinder.'],
+      picked,
+    ];
+  }
+  return [picked];
 }
 
 // Called every frame by the main loop. Returns dialogue lines when an idle

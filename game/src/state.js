@@ -1,9 +1,12 @@
 // Game state: story flags for the three acts and the epilogue, the memory
 // the night keeps of the player, the inventory, and the idle-hint clock.
 // Everything the puzzle logic reads or writes lives here so chapters can
-// snapshot and restore it cleanly.
+// snapshot and restore it cleanly. v5 adds the lighthouse memory room
+// (a sub-scene of Act III), the epilogue's last-task choice with its two
+// endings, and the reader's own settings (large text, calmer motion),
+// which chapters carry over like the hint and sound switches.
 
-export const MEMORY_KEYS = ['firstTouch', 'catFed', 'catPetted', 'readBoard', 'litBeforeAsked', 'bottleFound'];
+export const MEMORY_KEYS = ['firstTouch', 'catFed', 'catPetted', 'readBoard', 'litBeforeAsked', 'bottleFound', 'readLogbook'];
 
 export function createGameState() {
   return {
@@ -20,22 +23,30 @@ export function createGameState() {
       lampWiped: false, hasOil: false, selaGaveOil: false,
       lampOiled: false, lampLit: false, cleatLoose: false, departed: false,
       selaMet: false, gullMet: false,
-      // Act Three — the far shore
+      // Act Three — the far shore, and the lighthouse memory room inside it
       arrived: false, ragRinsed: false, lensClean: false,
       hasWick: false, wickFitted: false, beaconOiled: false,
       lanternLit: false, beaconLit: false,
       crateOpened: false, hasParcel: false, parcelReturned: false,
       selaShoreMet: false,
-      // Epilogue — home water
+      readLogbook: false, sawPhoto: false, kettleWarm: false, shelfSeen: false,
+      bramBottleTold: false,
+      // Epilogue — home water, and the choice of how the night ends
       epilogue: false, heardSelaFarewell: false, heardBramFarewell: false,
       heardMisoFarewell: false, ferryFarewell: false, ferryGone: false,
+      choiceOffered: false, endingChoice: null,
+      jettyLampLit: false, lastTaskDone: false,
       ended: false,
     },
+    // Which room of Act III Wren stands in: 'shore' or 'memory'.
+    scene: 'shore',
     inventory: ['flint'],
     selectedItem: null,
     chaptersUnlocked: 1,
     hintsOn: true,
     soundOn: true,
+    textLarge: false,
+    reduceMotion: false,
     busy: false,
     focusIndex: -1,
     hint: { lastProgressAt: 0, lastProgressScore: 0, level: 0 },
@@ -56,7 +67,7 @@ export function progressScore(state) {
     'hasOil', 'lampOiled', 'lampLit', 'cleatLoose', 'departed', 'arrived',
     'ragRinsed', 'lensClean', 'hasWick', 'wickFitted', 'beaconOiled',
     'lanternLit', 'beaconLit', 'crateOpened', 'parcelReturned', 'epilogue',
-    'ferryFarewell', 'ferryGone',
+    'ferryFarewell', 'ferryGone', 'readLogbook', 'jettyLampLit', 'lastTaskDone',
   ];
   for (const key of milestones) if (f[key]) score += 1;
   return score + state.act * 10;
@@ -87,11 +98,15 @@ export function applyChapterPreset(state, chapter) {
   const unlocked = state.chaptersUnlocked;
   const hintsOn = state.hintsOn;
   const soundOn = state.soundOn;
+  const textLarge = state.textLarge;
+  const reduceMotion = state.reduceMotion;
   const fresh = createGameState();
   Object.assign(state, fresh);
   state.chaptersUnlocked = Math.max(unlocked, chapter);
   state.hintsOn = hintsOn;
   state.soundOn = soundOn;
+  state.textLarge = textLarge;
+  state.reduceMotion = reduceMotion;
   state.hint.lastProgressScore = progressScore(state);
   if (chapter === 1) return;
   for (const key of MEMORY_KEYS) state.flags[key] = memory[key];

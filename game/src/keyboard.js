@@ -46,6 +46,12 @@ export function installKeyboard(state, dialogue, hooks) {
       else if (evt.key === 'Escape') hooks.closeTopics();
       return;
     }
+    // The ending-choice panel's buttons keep their own Enter and Space:
+    // the game's keys step aside for them, and only for them — Space must
+    // still advance dialogue even when a toolbar button holds focus.
+    if (document.activeElement?.closest?.('#choice-panel') && (evt.key === 'Enter' || evt.code === 'Space')) {
+      return;
+    }
     if (evt.code === 'Space') {
       evt.preventDefault();
       if (dialogue.active) dialogue.advance();
@@ -80,6 +86,10 @@ export function installKeyboard(state, dialogue, hooks) {
       hooks.onInventoryChanged();
     } else if (evt.key === 'h' || evt.key === 'H') {
       hooks.toggleHints();
+    } else if (evt.key === 't' || evt.key === 'T') {
+      hooks.toggleTextSize();
+    } else if (evt.key === 'm' || evt.key === 'M') {
+      hooks.toggleMotion();
     } else if (['1', '2', '3', '4'].includes(evt.key)) {
       hooks.jumpChapter(Number(evt.key));
     } else if (evt.key === 'Escape') {

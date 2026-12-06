@@ -4,7 +4,7 @@
 // the ferry's silhouette waits from the first frame, her lamp a small
 // promise; in the reeds at the water's edge, something glints.
 
-import { drawSky, drawFarShore, drawWater, drawFog, drawGlow, drawTollRings, drawTollPips, drawLightPool } from './ambience.js';
+import { drawSky, drawFarShore, drawWater, drawFog, drawGlow, drawTollRings, drawTollPips, drawLightPool, drawWetReflection, isCalm } from './ambience.js';
 import { drawBram, drawMiso } from './people.js';
 
 function drawPlanks(ctx) {
@@ -178,6 +178,23 @@ function drawFerryArrived(ctx, state, t) {
   ctx.beginPath(); ctx.moveTo(480, 366); ctx.lineTo(592, 366); ctx.moveTo(482, 384); ctx.lineTo(590, 384); ctx.stroke();
 }
 
+// A channel buoy out on the dark water, blinking its slow green patience.
+// It answers nothing and asks nothing — the river keeping its own time,
+// there so the crossing feels wider than one jetty.
+function drawChannelBuoy(ctx, t) {
+  const bob = isCalm() ? 0 : Math.sin(t * 1.3 + 2) * 2;
+  ctx.fillStyle = '#2c3a2e';
+  ctx.beginPath(); ctx.moveTo(238, 344 + bob); ctx.lineTo(262, 344 + bob); ctx.lineTo(256, 358 + bob); ctx.lineTo(244, 358 + bob); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2c3a2e'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(250, 344 + bob); ctx.lineTo(250, 330 + bob); ctx.stroke();
+  const blink = (t % 4) < 0.7 ? 1 : 0.12;
+  drawGlow(ctx, 250, 328 + bob, 20, '150,230,170', 0.4 * blink);
+  ctx.fillStyle = `rgba(170,240,190,${blink.toFixed(3)})`;
+  ctx.beginPath(); ctx.arc(250, 328 + bob, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = `rgba(150,230,170,${(0.3 * blink).toFixed(3)})`; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(250, 360 + bob, 18, 4, 0, 0, Math.PI * 2); ctx.stroke();
+}
+
 export function drawJettyScene(ctx, state, t) {
   const f = state.flags;
   drawSky(ctx, t);
@@ -186,9 +203,13 @@ export function drawJettyScene(ctx, state, t) {
   if (f.ferryHere) reflections.push({ x: 548 });
   else reflections.push({ x: 610 });
   drawWater(ctx, t, 316, 820, reflections);
+  drawChannelBuoy(ctx, t);
   if (f.ferryHere) drawFerryArrived(ctx, state, t);
   else drawFerryWaiting(ctx, state, t);
   drawPlanks(ctx);
+  // wet-plank reflections: Bram by his firelight, Wren wherever she stands
+  drawWetReflection(ctx, 831, 458, t, f.fireLit);
+  drawWetReflection(ctx, state.player.x, 458, t, f.fireLit && state.player.x < 320);
   drawReeds(ctx, state, t);
   drawBoard(ctx, state);
   drawBrazier(ctx, state, t);

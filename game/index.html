@@ -15,6 +15,8 @@
       <button id="btn-hint" type="button">Hint</button>
       <button id="btn-hints" type="button">Hints: on</button>
       <button id="btn-chapters" type="button">Chapters</button>
+      <button id="btn-text" type="button">Text: normal</button>
+      <button id="btn-motion" type="button">Motion: full</button>
       <button id="btn-sound" type="button">Sound: on</button>
       <button id="btn-restart" type="button">Restart</button>
     </div>
@@ -49,6 +51,13 @@
       <button id="chapters-close" type="button">Close</button>
     </div>
 
+    <div id="choice-panel" hidden role="group" aria-label="How the night ends">
+      <p id="choice-label">How does the night end?</p>
+      <button id="btn-choice-cross" type="button">Let her go now — both ends lit</button>
+      <button id="btn-choice-stay" type="button">Stay for one last task — light the jetty lamp</button>
+      <p class="panel-note">The ferry will wait for either answer. Arrow keys choose, Enter decides.</p>
+    </div>
+
     <div id="ending" hidden>
       <h2 id="ending-title">Home water</h2>
       <div id="ending-lines"></div>
@@ -68,8 +77,9 @@
 
   <footer id="howto">
     <p>Point and click: click a glowing place to walk there and use it; hover to preview what answers back.
-    Talk to Bram and Sela — they remember what you did. Stuck for a minute and the night will nudge you.
-    Keys: Tab cycles hotspots, Enter uses the focused one, ←/→ walk, I cycles items, Space advances dialogue, H toggles hints, 1–4 jump to reached chapters.</p>
+    Talk to Bram and Sela — they remember what you did, and their conversations go deeper the second time.
+    In Act III the lighthouse door opens on the keepers’ memory room. Stuck for a minute and the night will nudge you.
+    Keys: Tab cycles hotspots, Enter uses the focused one, ←/→ walk, I cycles items, Space advances dialogue, H toggles hints, T enlarges text, M calms motion, 1–4 jump to reached chapters.</p>
   </footer>
 </main>
 <script type="module" src="src/main.js"></script>

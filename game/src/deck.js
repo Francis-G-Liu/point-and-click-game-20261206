@@ -4,7 +4,7 @@
 // like it paid. During the crossing the far shore grows and the jetty
 // shrinks behind.
 
-import { drawSky, drawFarShore, drawWater, drawFog, drawGlow, drawLightPool } from './ambience.js';
+import { drawSky, drawFarShore, drawWater, drawFog, drawGlow, drawLightPool, drawWetReflection, isCalm } from './ambience.js';
 import { drawBram, drawSela, drawMiso, drawGull } from './people.js';
 
 function drawDeck(ctx, t) {
@@ -135,7 +135,20 @@ export function drawDeckScene(ctx, state, t) {
     ctx.closePath(); ctx.fill();
   }
   drawBowLamp(ctx, state, t);
+  if (f.lampLit && !isCalm()) {
+    // two moths have found the bow lamp and are writing small orbits
+    // around it — the ferry's first passengers of the crossing
+    ctx.fillStyle = 'rgba(232,228,216,0.85)';
+    for (let i = 0; i < 2; i++) {
+      const ang = t * (2.6 + i * 0.9) + i * 2.4;
+      const mx = 746 + Math.cos(ang) * (26 + i * 9);
+      const my = 224 + Math.sin(ang * 1.7) * 14;
+      ctx.beginPath(); ctx.ellipse(mx, my, 3.4, 2, ang, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   drawCleatAndTiller(ctx, state, t);
+  drawWetReflection(ctx, 164, 458, t, f.lampLit);
+  drawWetReflection(ctx, state.player.x, 458, t, f.lampLit && state.player.x > 560);
   drawSela(ctx, 164, 452, t, f.lampLit);
   if (f.catFed && f.departed) drawMiso(ctx, 560, 452, t, true);
   drawFog(ctx, t, f.lampLit ? 0.18 : 0.34);

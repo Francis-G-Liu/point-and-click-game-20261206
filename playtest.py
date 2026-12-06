@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Playtest + screenshot capture for The Last Ferry Bell v4.
+"""Playtest + screenshot capture for The Last Ferry Bell v5.
 
 Drives the real game with real clicks through all three acts and the
 epilogue: the reeds bottle (hidden hotspot), keyboard-only play (Tab
 focus + Enter), inventory drag-and-drop, the idle-hint clock and Hint
 button, the three causal chains with their refusals, the beacon climax,
-the epilogue farewells, and the ending card's choice echoes. Also
-asserts dialogue fast-forward, double-click hurry, chapter bookmarks,
-and two memory-branch replays.
+the epilogue farewells, and the ending card's choice echoes. v5 adds:
+reader settings (large text, calmer motion) by button and key, a
+specific wrong-tool refusal, second-level conversation topics, the
+lighthouse memory room with its four keepsakes, and both endings —
+stay for the jetty lamp (the keeper's dawn) on the main run, then let
+her go (home water) on a chapter replay. Also asserts dialogue
+fast-forward, double-click hurry, chapter bookmarks, and two
+memory-branch replays.
 Run: PYTHONPATH=~/workspace/makefun/.pylibs python3 playtest.py
 """
 import os
@@ -28,9 +33,11 @@ SPOTS = {
     "gull": (480, 188),
     "rainbarrel": (155, 384), "crate3": (295, 397), "board2": (402, 294),
     "niche": (528, 344), "beacon": (664, 244), "miso3": (554, 424),
-    "sela3": (819, 371),
+    "sela3": (819, 371), "door3": (663, 380),
+    "logbook": (208, 328), "photo": (464, 232), "kettle": (655, 344),
+    "shelf": (814, 249), "doorout": (917, 359),
     "ferry4": (220, 356), "bramvoice": (148, 283), "miso4": (554, 424),
-    "sela4": (819, 371), "beacon4": (664, 244),
+    "sela4": (819, 371), "beacon4": (664, 244), "jettylamp": (331, 376),
 }
 
 results = []
@@ -160,6 +167,26 @@ def main():
         page.wait_for_timeout(300)
         check("dialogue fast-forward ends intro", not page.evaluate("window.__ferryGame.dialogue.active"))
         wait_idle(page)
+        check("game version is v5", page.evaluate("window.__ferryGame.version") == "v5")
+
+        # reader settings: large text + calmer motion, by button and key
+        page.click("#btn-text")
+        page.wait_for_timeout(150)
+        check("large text on (state + class + size)",
+              page.evaluate("window.__ferryGame.state.textLarge") is True
+              and page.evaluate("document.body.classList.contains('text-large')") is True
+              and page.evaluate("getComputedStyle(document.getElementById('dialogue-text')).fontSize") == "21px")
+        page.keyboard.press("t")
+        page.wait_for_timeout(150)
+        check("T key restores normal text", page.evaluate("window.__ferryGame.state.textLarge") is False)
+        page.click("#btn-motion")
+        page.wait_for_timeout(150)
+        check("calmer motion on (state + button label)",
+              page.evaluate("window.__ferryGame.state.reduceMotion") is True
+              and "calm" in page.evaluate("document.getElementById('btn-motion').textContent"))
+        page.keyboard.press("m")
+        page.wait_for_timeout(150)
+        check("M key restores full motion", page.evaluate("window.__ferryGame.state.reduceMotion") is False)
 
         # refusal: bell with cold hands
         click_spot(page, "bell")
@@ -184,6 +211,13 @@ def main():
         # Act I chain
         click_spot(page, "barrel")
         check("took dried fish", "fish" in inv(page))
+        # specific wrong tool: fish on the brazier earns its own refusal
+        page.click(".inv-item[data-item='fish']")
+        page.wait_for_timeout(150)
+        click_spot(page, "brazier")
+        check("fish on brazier refused by name (kindling not laid)",
+              not flag(page, "kindlingLaid") and "not kindling" in dialogue_text(page),
+              dialogue_text(page)[:60])
         click_spot(page, "brazier")
         check("kindling laid", flag(page, "kindlingLaid"))
         click_spot(page, "brazier")
@@ -220,6 +254,10 @@ def main():
         has_bottle_topic = page.evaluate("!!document.querySelector(\"#topics-list button[data-topic='bottle']\")")
         check("bottle topic unlocked for Bram", has_bottle_topic)
         pick_topic(page, "bottle")
+        check("Bram bottle told (second level armed)", flag(page, "bramBottleTold") is True)
+        has_eknot = page.evaluate("!!document.querySelector(\"#topics-list button[data-topic='eknot']\")")
+        check("second-level topic: E. and the knot", has_eknot)
+        pick_topic(page, "eknot")
         pick_topic(page, "knot")
         check("knot tied via topic", flag(page, "knotTied"))
         close_topics(page)
@@ -241,7 +279,7 @@ def main():
         # idle hint: 60s without progress earns Bram's nudge (clock wound back)
         page.evaluate("window.__ferryGame.state.hint.lastProgressAt = window.__ferryGame.state.time - 61")
         page.wait_for_function("window.__ferryGame.dialogue.active", timeout=10000)
-        page.wait_for_timeout(900)
+        page.wait_for_function("document.getElementById('dialogue-text').textContent.toLowerCase().includes('bell')", timeout=10000)
         hint_text = dialogue_text(page)
         check("idle hint fires after 60s (Bram nudges)", "bell" in hint_text.lower(), hint_text[:60])
         settle(page)
@@ -307,6 +345,20 @@ def main():
         click_spot(page, "tiller")
         check("crossed to act 3", act(page) == 3 and flag(page, "arrived"))
 
+        # the lighthouse memory room: four keepsakes, then back out
+        click_spot(page, "door3")
+        check("entered memory room", page.evaluate("window.__ferryGame.state.scene") == "memory")
+        click_spot(page, "logbook")
+        check("logbook read (bottle branch fed)", flag(page, "readLogbook") is True)
+        click_spot(page, "photo")
+        check("photograph seen", flag(page, "sawPhoto") is True)
+        click_spot(page, "kettle")
+        check("kettle warmed", flag(page, "kettleWarm") is True)
+        click_spot(page, "shelf")
+        check("lens shelf seen", flag(page, "shelfSeen") is True)
+        click_spot(page, "doorout")
+        check("back on the shore", page.evaluate("window.__ferryGame.state.scene") == "shore")
+
         # Act III refusals + chain
         click_spot(page, "beacon")
         check("oily rag refusal (lens not clean)", not flag(page, "lensClean"))
@@ -336,6 +388,11 @@ def main():
         page.wait_for_function("window.__ferryGame.dialogue.topicsOpen", timeout=15000)
         pick_topic(page, "parcel")
         check("parcel returned, token received", flag(page, "parcelReturned") and "token" in inv(page))
+        has_sister = page.evaluate("!!document.querySelector(\"#topics-list button[data-topic='sister']\")")
+        has_elog = page.evaluate("!!document.querySelector(\"#topics-list button[data-topic='elogbook']\")")
+        check("second-level topics: sister + logbook", has_sister and has_elog)
+        pick_topic(page, "elogbook")
+        pick_topic(page, "sister")
         pick_topic(page, "fire")
         close_topics(page)
         # light the beacon; shot 4 at the climax (beam sweeping, Wren at
@@ -344,7 +401,7 @@ def main():
         cx, cy = SPOTS["beacon"]
         page.mouse.click(box["x"] + cx, box["y"] + cy)
         page.wait_for_function("window.__ferryGame.state.flags.beaconLit", timeout=30000)
-        page.wait_for_timeout(750)
+        page.wait_for_function("document.getElementById('dialogue-text').textContent.length > 60", timeout=15000)
         hover_spot(page, "beacon")
         size = shoot(page, "4-beacon.jpg")
         check("beacon shot <= 256KiB", size <= 262144, f"{size} B")
@@ -367,19 +424,50 @@ def main():
         click_spot(page, "ferry4")
         check("ferry farewell heard", flag(page, "ferryFarewell") is True)
         page.wait_for_timeout(1500)
-        hover_spot(page, "ferry4")
+        # the choice: watching her again asks how the night ends
+        box = canvas_box(page)
+        cx, cy = SPOTS["ferry4"]
+        page.mouse.click(box["x"] + cx, box["y"] + cy)
+        for _ in range(120):
+            if page.evaluate("!document.getElementById('choice-panel').hidden"):
+                break
+            if page.evaluate("window.__ferryGame.dialogue.active"):
+                page.keyboard.press("Space")
+            page.wait_for_timeout(120)
+        check("ending choice offered", flag(page, "choiceOffered") is True)
+        page.wait_for_timeout(400)
         size = shoot(page, "3-epilogue.jpg")
         check("epilogue shot <= 256KiB", size <= 262144, f"{size} B")
+        # stay: light the jetty lamp, then let her go into the keeper's dawn
+        page.click("#btn-choice-stay")
+        page.wait_for_timeout(200)
+        settle(page)
+        check("stayed for the last task", flag(page, "endingChoice") == "stay")
+        click_spot(page, "jettylamp")
+        check("jetty lamp lit, last task done", flag(page, "jettyLampLit") and flag(page, "lastTaskDone"))
+        box = canvas_box(page)
+        cx, cy = SPOTS["sela4"]
+        page.mouse.click(box["x"] + cx, box["y"] + cy)
+        settle(page)
+        page.wait_for_function("window.__ferryGame.dialogue.topicsOpen", timeout=15000)
+        has_fourth = page.evaluate("!!document.querySelector(\"#topics-list button[data-topic='fourthlight']\")")
+        check("Sela topic: the fourth light", has_fourth)
+        pick_topic(page, "fourthlight")
+        close_topics(page)
         click_spot(page, "ferry4")
         page.wait_for_function("!document.getElementById('ending').hidden", timeout=20000)
         check("ferry gone, ending shown", flag(page, "ferryGone") is True)
+        check("stay ending title", page.evaluate("document.getElementById('ending-title').textContent") == "The keeper’s dawn")
         ending_text = page.evaluate("document.getElementById('ending-lines').textContent")
         check("ending card shows motif", "Warmth. Rope. Bell. Light. Home." in ending_text)
+        check("stay ending lines: fourth light", "one to stay by" in ending_text)
         echoes = page.evaluate("document.getElementById('ending-echoes').textContent")
         check("choice echoes: fed Miso", "You fed Miso" in echoes)
         check("choice echoes: read small print", "You read the small print" in echoes)
         check("choice echoes: lit before asked", "You lit the fire before Bram asked" in echoes)
         check("choice echoes: parcel carried", "sister’s parcel" in echoes)
+        check("choice echoes: logbook read", "keepers’ logbook" in echoes)
+        check("choice echoes: stayed", "you stayed for one last task" in echoes)
 
         # chapters: epilogue bookmark, then Act II with memory preserved
         page.click("#btn-ending-chapters")
@@ -387,12 +475,38 @@ def main():
         page.click("#chapters-list button[data-chapter='4']")
         page.wait_for_timeout(400)
         check("chapter jump to epilogue", act(page) == 4 and flag(page, "beaconLit"))
+        check("epilogue preset resets the choice", flag(page, "endingChoice") is None and not flag(page, "jettyLampLit"))
+        # the other ending: let her go at once, by keyboard
+        click_spot(page, "ferry4")
+        box = canvas_box(page)
+        cx, cy = SPOTS["ferry4"]
+        page.mouse.click(box["x"] + cx, box["y"] + cy)
+        for _ in range(120):
+            if page.evaluate("!document.getElementById('choice-panel').hidden"):
+                break
+            if page.evaluate("window.__ferryGame.dialogue.active"):
+                page.keyboard.press("Space")
+            page.wait_for_timeout(120)
+        page.keyboard.press("Enter")
+        for _ in range(160):
+            if page.evaluate("!document.getElementById('ending').hidden"):
+                break
+            if page.evaluate("window.__ferryGame.dialogue.active"):
+                page.keyboard.press("Space")
+            page.wait_for_timeout(120)
+        check("cross ending by keyboard (Enter on focused choice)",
+              flag(page, "endingChoice") == "cross" and flag(page, "ferryGone") is True)
+        check("cross ending title", page.evaluate("document.getElementById('ending-title').textContent") == "Home water")
+        echoes2 = page.evaluate("document.getElementById('ending-echoes').textContent")
+        check("cross echoes: let her go", "you let her go" in echoes2)
+        page.click("#btn-ending-chapters")
+        page.wait_for_timeout(300)
         page.click("#btn-chapters")
         page.wait_for_timeout(300)
         page.click("#chapters-list button[data-chapter='2']")
         page.wait_for_timeout(400)
         check("chapter jump to act 2", act(page) == 2)
-        check("memory preserved across chapter jump", flag(page, "catFed") and flag(page, "readBoard") and flag(page, "bottleFound"))
+        check("memory preserved across chapter jump", flag(page, "catFed") and flag(page, "readBoard") and flag(page, "bottleFound") and flag(page, "readLogbook"))
         check("act 2 preset: ferry here, lamp not yet lit", flag(page, "ferryHere") and not flag(page, "lampLit"))
 
         check("no page errors", len(errors) == 0, "; ".join(errors[:3]))

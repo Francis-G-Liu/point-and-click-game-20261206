@@ -3,7 +3,11 @@
 // one last time, and the choice echoes on the ending card. Branches: first
 // thing touched, cat fed vs only petted, timetable read, fire lit before
 // being asked, the bottle in the reeds — plus Act Three payoffs: Miso the
-// stowaway, Sela recalling the fire, Bram's voice across the water.
+// stowaway, Sela recalling the fire, Bram's voice across the water. v5
+// deepens the conversations a second level (E. and the knot, the logbook,
+// Sela's sister) and gives the epilogue's choice two endings: let the
+// ferry go, or stay and light the jetty lamp — each with its own last
+// lines and its own echo on the card.
 
 const FIRST_TOUCH_LINES = {
   bell: 'Bram: “You went for the bell first. Most people do. The fog makes gamblers of us all.”',
@@ -86,6 +90,19 @@ export function bramTopics(state) {
         ['Bram', '…E. was my sister. Taught me the knot, taught Sela the lamps. She left that the winter she crossed for good.'],
         ['Wren', 'Should I put it back?'],
         ['Bram', 'You rang third, didn’t you? Then it was addressed to you. Keep the promise, Wren. That’s the whole postage.'],
+      ],
+      effect: (s) => { s.flags.bramBottleTold = true; },
+    });
+  }
+  if (f.bramBottleTold) {
+    topics.push({
+      id: 'eknot', label: 'E. and the knot',
+      lines: [
+        ['Wren', 'You said E. taught you the knot. The one on the bell rope?'],
+        ['Bram', 'Loop, under, through — her words before they were mine. She tied it blindfold once, to win a bet with the river.'],
+        ['Wren', 'Did the river pay up?'],
+        ['Bram', 'The river always pays, Wren. It just pays in weather. That winter was the mildest anyone remembers.'],
+        ['Bram', 'When you tie it tonight, tie it like she’s watching. She is, in the way that matters.'],
       ],
     });
   }
@@ -170,6 +187,33 @@ export function selaTopics(state) {
         sfx: 'click',
       });
     }
+    if (f.parcelReturned) {
+      topics.push({
+        id: 'sister', label: 'Your sister’s parcels',
+        lines: [
+          ['Wren', 'What does your sister post to a lighthouse?'],
+          ['Sela', 'Tea, mostly. And once, a brass hinge “for whichever door complains loudest.” She labels everything. It runs in the family.'],
+          ['Wren', 'And E.? Bram said she taught you the lamps.'],
+          ['Sela', 'E. taught us both — him the knot, me the lamps, and my sister the pencil. Some people leave a whole grammar behind them.'],
+        ],
+      });
+    }
+    if (f.readLogbook) {
+      topics.push({
+        id: 'elogbook', label: 'The logbook’s last page',
+        lines: f.bottleFound
+          ? [
+            ['Wren', 'I read the logbook in the memory room. Two handwritings — and the last page is E.’s: “Rang third tonight. The river kept its promise.”'],
+            ['Sela', 'Then you’ve read the other half of your bottle. She wrote the note the same night she wrote that line.'],
+            ['Wren', 'The bottle was for whoever rang third. The logbook says she did.'],
+            ['Sela', 'And now the page after hers is yours, Wren. That’s how this river keeps its books.'],
+          ]
+          : [
+            ['Wren', 'I read the logbook in the memory room. Forty winters, two handwritings, all in pencil.'],
+            ['Sela', 'Mine and E.’s. She kept the first twenty years; I’m keeping the rest. Tonight gets a line either way — make it a good one.'],
+          ],
+      });
+    }
   }
   if (state.act === 4) {
     topics.push({
@@ -187,6 +231,16 @@ export function selaTopics(state) {
           ['Sela', 'Bram told me you found her bottle. E. taught me the lamps, you know — “a light is a promise you keep twice.”'],
           ['Wren', 'Twice?'],
           ['Sela', 'Once when you light it. Once when you come back to check.'],
+        ],
+      });
+    }
+    if (f.lastTaskDone) {
+      topics.push({
+        id: 'fourthlight', label: 'The fourth light',
+        lines: [
+          ['Sela', 'Look at that. One to leave by, one to steer by, one to arrive by — and now one to stay by. You’ve added a verse to the litany, Wren.'],
+          ['Wren', 'It felt unfinished. The jetty lamp dark while everything else burned.'],
+          ['Sela', 'That’s the keeper’s eye. E. had it too. She’d have stayed for exactly that lamp.'],
         ],
       });
     }
@@ -222,14 +276,25 @@ export function epilogueFarewells(state) {
   return { bram, sela, miso };
 }
 
+export function endingTitle(state) {
+  return state.flags.endingChoice === 'stay' ? 'The keeper’s dawn' : 'Home water';
+}
+
 export function endingLines(state) {
   const f = state.flags;
-  const lines = [
-    'The beacon turns its slow beam over home water, and the ferry’s lamp answers it, pulse for pulse, until both are small.',
-  ];
+  const lines = [];
+  if (f.endingChoice === 'stay') {
+    lines.push('You stayed for one last task, and the jetty lamp took the carried flame like it had only been waiting to be asked.');
+    lines.push('Four lights on the home water now: one to leave by, one to steer by, one to arrive by, and one to stay by — and the dawn came up over all of them while you watched.');
+  } else {
+    lines.push('The beacon turns its slow beam over home water, and the ferry’s lamp answers it, pulse for pulse, until both are small.');
+  }
   if (f.parcelReturned) lines.push('In your pocket, a brass shore token: proof that carrying things across is its own kind of light.');
   if (f.bottleFound) lines.push('And in your other pocket, a corked bottle’s promise, kept: the river keeps its promises, and so, tonight, did you.');
-  lines.push('Warmth. Rope. Bell. Light. Home.');
+  if (f.readLogbook) lines.push('In the memory room, the logbook’s newest page dries in pencil: your line, under E.’s, in the keeping of the river.');
+  lines.push(f.endingChoice === 'stay'
+    ? 'Warmth. Rope. Bell. Light. Home. Stay.'
+    : 'Warmth. Rope. Bell. Light. Home.');
   return lines;
 }
 
@@ -250,5 +315,9 @@ export function choiceEchoes(state) {
     ? 'You lit the fire before Bram asked. Impatient hands, careful heart — his words, shouted twice.'
     : 'You warmed your hands, tied the knot, and never hurried the bell. “Steady,” Bram called it. From him, a poem.');
   if (f.parcelReturned) echoes.push('You carried a sister’s parcel the last few steps, and the shore paid you in brass.');
+  if (f.readLogbook) echoes.push('You read the keepers’ logbook — forty winters of pencil — and the night added your line to it.');
+  echoes.push(f.endingChoice === 'stay'
+    ? 'When the ferry was ready to go, you stayed for one last task and lit the jetty lamp. Somebody has to be the shore. Tonight, gladly, it was you.'
+    : 'When the ferry was ready to go, you let her go — both ends of the river lit, and the crossing complete.');
   return echoes;
 }
