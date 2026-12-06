@@ -10,8 +10,9 @@
 <main id="wrap">
   <header id="titlebar">
     <h1>The Last Ferry Bell</h1>
-    <p id="subtitle">Three acts, one crossing: warm your hands, ring the bell, light the way home.</p>
+    <p id="subtitle">Three acts and an epilogue: warm your hands, ring the bell, light the way home.</p>
     <div id="toolbar">
+      <button id="btn-hint" type="button">Hint</button>
       <button id="btn-hints" type="button">Hints: on</button>
       <button id="btn-chapters" type="button">Chapters</button>
       <button id="btn-sound" type="button">Sound: on</button>
@@ -24,6 +25,7 @@
 
     <div id="hover-preview" aria-live="polite"></div>
     <div id="cursor-badge" aria-hidden="true"></div>
+    <div id="act-card" hidden aria-hidden="true"><span id="act-card-text"></span></div>
 
     <div id="dialogue" hidden>
       <div id="dialogue-speaker"></div>
@@ -50,6 +52,7 @@
     <div id="ending" hidden>
       <h2 id="ending-title">Home water</h2>
       <div id="ending-lines"></div>
+      <div id="ending-echoes"></div>
       <div id="ending-actions">
         <button id="btn-again" type="button">Play again</button>
         <button id="btn-ending-chapters" type="button">Chapters</button>
@@ -60,12 +63,13 @@
   <section id="inventory-strip" aria-label="Inventory">
     <span id="inventory-label">Carrying</span>
     <div id="inventory-items"></div>
-    <span id="inventory-note">Click an item, then click where to use it. Double-click to hurry.</span>
+    <span id="inventory-note">Click an item, then click where to use it — or drag it there. Double-click to hurry.</span>
   </section>
 
   <footer id="howto">
     <p>Point and click: click a glowing place to walk there and use it; hover to preview what answers back.
-    Talk to Bram and Sela — they remember what you did. Keys: Space advances dialogue, H toggles hints, 1–3 jump to reached chapters.</p>
+    Talk to Bram and Sela — they remember what you did. Stuck for a minute and the night will nudge you.
+    Keys: Tab cycles hotspots, Enter uses the focused one, ←/→ walk, I cycles items, Space advances dialogue, H toggles hints, 1–4 jump to reached chapters.</p>
   </footer>
 </main>
 <script type="module" src="src/main.js"></script>

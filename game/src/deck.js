@@ -1,10 +1,11 @@
 // Act Two scene: the ferry deck — rail, mast and crate, the bow lamp in
 // its four states (sooty, wiped, oiled, lit), the mooring cleat, the
-// tiller, and Bram ashore mirroring the cast-off. During the crossing the
-// far shore grows and the jetty shrinks behind.
+// tiller, and Bram ashore mirroring the cast-off. A gull rides the mast
+// like it paid. During the crossing the far shore grows and the jetty
+// shrinks behind.
 
-import { drawSky, drawFarShore, drawWater, drawFog, drawGlow } from './ambience.js';
-import { drawBram, drawSela, drawMiso } from './people.js';
+import { drawSky, drawFarShore, drawWater, drawFog, drawGlow, drawLightPool } from './ambience.js';
+import { drawBram, drawSela, drawMiso, drawGull } from './people.js';
 
 function drawDeck(ctx, t) {
   // water beyond the rail
@@ -30,9 +31,12 @@ function drawDeck(ctx, t) {
   ctx.fillStyle = '#4a3a28';
   ctx.fillRect(474, 150, 12, 276);
   ctx.fillRect(420, 196, 120, 8);
-  // furled sail
+  // furled sail, stirring a little in the river wind
+  const stir = Math.sin(t * 1.4) * 1.6;
   ctx.fillStyle = '#8d97ad';
-  ctx.beginPath(); ctx.moveTo(426, 204); ctx.lineTo(534, 204); ctx.lineTo(520, 226); ctx.lineTo(440, 226); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(426, 204); ctx.lineTo(534, 204); ctx.lineTo(520, 226 + stir); ctx.lineTo(440, 226 - stir); ctx.closePath(); ctx.fill();
+  // the mast gull, management
+  drawGull(ctx, 486, 196, t);
   // cabin block left
   ctx.fillStyle = '#33406b';
   ctx.fillRect(196, 300, 110, 122);
@@ -52,13 +56,12 @@ function drawBowLamp(ctx, state, t) {
   ctx.strokeRect(720, 196, 52, 62);
   if (f.lampLit) {
     drawGlow(ctx, 746, 228, 120, '255,196,107', 0.5);
+    const flick = Math.sin(t * 11) * 1.2;
     ctx.fillStyle = '#ffd98a';
-    ctx.beginPath(); ctx.ellipse(746, 230, 11, 17, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(746, 230, 11, 17 + flick, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff3d0';
     ctx.beginPath(); ctx.ellipse(746, 234, 5, 9, 0, 0, Math.PI * 2); ctx.fill();
-    // light pool on deck
-    ctx.fillStyle = 'rgba(255,196,107,0.13)';
-    ctx.beginPath(); ctx.ellipse(746, 452, 120, 26, 0, 0, Math.PI * 2); ctx.fill();
+    drawLightPool(ctx, 746, 452, 130, t, '255,196,107');
   } else if (f.lampWiped) {
     ctx.fillStyle = 'rgba(200,216,255,0.22)';
     ctx.fillRect(724, 200, 44, 54);
@@ -70,7 +73,6 @@ function drawBowLamp(ctx, state, t) {
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.beginPath(); ctx.ellipse(740, 222, 14, 18, 0.3, 0, Math.PI * 2); ctx.fill();
   }
-  void t;
 }
 
 function drawCleatAndTiller(ctx, state, t) {
@@ -120,7 +122,7 @@ export function drawDeckScene(ctx, state, t) {
     ctx.save();
     ctx.translate(64, 384);
     ctx.scale(0.55, 0.55);
-    drawBram(ctx, 0, 0, t, f.cleatLoose);
+    drawBram(ctx, 0, 0, t, f.cleatLoose, 'proud');
     ctx.restore();
     if (f.fireLit) drawGlow(ctx, 120, 330, 34, '255,170,90', 0.35);
   }
@@ -134,7 +136,7 @@ export function drawDeckScene(ctx, state, t) {
   }
   drawBowLamp(ctx, state, t);
   drawCleatAndTiller(ctx, state, t);
-  drawSela(ctx, 164, 452, t);
+  drawSela(ctx, 164, 452, t, f.lampLit);
   if (f.catFed && f.departed) drawMiso(ctx, 560, 452, t, true);
   drawFog(ctx, t, f.lampLit ? 0.18 : 0.34);
 }

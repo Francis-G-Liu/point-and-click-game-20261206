@@ -2,7 +2,8 @@
 // Bram and Sela, and the fast-forward that lets a re-reader hurry.
 // A conversation is a queue of [speaker, text] lines; clicking completes
 // the current line's typing, clicking again advances. The » button
-// fast-forwards the rest of the current conversation.
+// fast-forwards the rest of the current conversation. Topic menus are real
+// buttons, so the keyboard can drive them too.
 
 export class DialoguePlayer {
   constructor(els, onTopicsChanged) {
@@ -91,7 +92,18 @@ export class DialoguePlayer {
       });
       this.els.topicsList.appendChild(btn);
     }
+    const first = this.els.topicsList.querySelector('button');
+    if (first) first.focus();
     if (this.onTopicsChanged) this.onTopicsChanged(true);
+  }
+
+  // Arrow-key travel through the open topic menu; Enter is the button's own.
+  moveTopicFocus(delta) {
+    const buttons = [...this.els.topicsList.querySelectorAll('button')];
+    if (buttons.length === 0) return;
+    const at = buttons.indexOf(document.activeElement);
+    const next = buttons[(at + delta + buttons.length) % buttons.length] ?? buttons[0];
+    next.focus();
   }
 
   closeTopics() {

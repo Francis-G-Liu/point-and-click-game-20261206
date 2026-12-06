@@ -1,5 +1,6 @@
 // Sound: small WebAudio syntheses — bell, horn, fire crackle, cat purr,
-// lamp flare, rope creak, beacon hum. No audio files, no network.
+// lamp flare, rope creak, beacon hum, a bottle's chime, a gull's opinion,
+// and the farewell chord. No audio files, no network.
 
 let ctx = null;
 let master = null;
@@ -21,9 +22,9 @@ export function setSoundEnabled(on) {
   if (master) master.gain.value = on ? 0.5 : 0;
 }
 
-function tone(freq, dur, type = 'sine', gain = 0.2, slideTo = null) {
+function tone(freq, dur, type = 'sine', gain = 0.2, slideTo = null, delay = 0) {
   if (!enabled || !ensureContext()) return;
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
   osc.type = type;
@@ -66,4 +67,7 @@ export function playSfx(name) {
   else if (name === 'click') { tone(660, 0.06, 'triangle', 0.08); }
   else if (name === 'beacon') { tone(523, 1.2, 'sine', 0.12); tone(659, 1.2, 'sine', 0.09); tone(784, 1.6, 'sine', 0.10); }
   else if (name === 'step') { noiseBurst(0.05, 500, 0.04); }
+  else if (name === 'chime') { tone(1175, 0.9, 'sine', 0.10); tone(1568, 1.2, 'sine', 0.07, null, 0.09); tone(2093, 1.4, 'triangle', 0.04, null, 0.18); }
+  else if (name === 'gull') { tone(880, 0.22, 'sawtooth', 0.05, 660); tone(920, 0.18, 'sawtooth', 0.04, 700, 0.16); }
+  else if (name === 'farewell') { tone(392, 2.2, 'sine', 0.10); tone(494, 2.2, 'sine', 0.08, null, 0.15); tone(587, 2.6, 'sine', 0.08, null, 0.3); tone(784, 3.0, 'triangle', 0.06, null, 0.45); }
 }

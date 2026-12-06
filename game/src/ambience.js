@@ -1,7 +1,9 @@
 // Ambience: sky, moon-glitter water, three fog layers that recede with
 // the bell, twinkling far-shore windows, drizzle, the beacon's turning
 // beam, and the small particle systems (embers, sparks, ripples, toll
-// rings, reaction bubbles) that make the night feel alive.
+// rings, reaction bubbles) that make the night feel alive. Plus the
+// vignette, the keyboard focus ring, and the beam's echo on the water
+// where the ferry's lamp answers it.
 
 export function seededRand(seed) {
   let s = seed >>> 0;
@@ -11,11 +13,11 @@ export function seededRand(seed) {
   };
 }
 
-export function drawSky(ctx, t) {
+export function drawSky(ctx, t, dawn = 0) {
   const grad = ctx.createLinearGradient(0, 0, 0, 340);
-  grad.addColorStop(0, '#0d1330');
-  grad.addColorStop(0.6, '#1a2447');
-  grad.addColorStop(1, '#2a3358');
+  grad.addColorStop(0, dawn > 0 ? '#1a1c38' : '#0d1330');
+  grad.addColorStop(0.6, dawn > 0 ? '#2c2c50' : '#1a2447');
+  grad.addColorStop(1, dawn > 0 ? '#4a3f5e' : '#2a3358');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 960, 340);
   // stars (fixed seed so every frame agrees)
@@ -24,10 +26,20 @@ export function drawSky(ctx, t) {
   for (let i = 0; i < 90; i++) {
     const sx = rand() * 960, sy = rand() * 200, r = rand() * 1.4 + 0.4;
     const tw = 0.5 + 0.5 * Math.sin(t * (1 + rand()) + i);
-    ctx.globalAlpha = 0.35 + 0.55 * tw;
+    ctx.globalAlpha = (0.35 + 0.55 * tw) * (1 - dawn * 0.55);
     ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // a shooting star, now and then, for whoever is looking up
+  const meteor = (t % 23) / 1.1;
+  if (meteor < 1) {
+    const mx0 = 180 + meteor * 260, my0 = 44 + meteor * 70;
+    const tail = ctx.createLinearGradient(mx0, my0, mx0 - 54, my0 - 15);
+    tail.addColorStop(0, `rgba(238,241,248,${(0.85 * (1 - meteor)).toFixed(3)})`);
+    tail.addColorStop(1, 'rgba(238,241,248,0)');
+    ctx.strokeStyle = tail; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(mx0, my0); ctx.lineTo(mx0 - 54, my0 - 15); ctx.stroke();
+  }
   // moon + beam
   const mx = 820, my = 74;
   const beam = ctx.createLinearGradient(mx, my, 520, 340);
@@ -48,7 +60,13 @@ export function drawSky(ctx, t) {
 }
 
 export function drawFarShore(ctx, t, clarity, scale = 1) {
-  // distant hills + a row of windows that twinkle through the fog
+  // two hill layers: a far ridge drifting a breath slower than the near one
+  ctx.fillStyle = '#101830';
+  ctx.beginPath();
+  ctx.moveTo(0, 292);
+  ctx.quadraticCurveTo(240 + Math.sin(t * 0.05) * 3, 252, 480, 282);
+  ctx.quadraticCurveTo(720, 306, 960, 276);
+  ctx.lineTo(960, 340); ctx.lineTo(0, 340); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#141c36';
   ctx.beginPath();
   ctx.moveTo(0, 300);
@@ -149,6 +167,15 @@ export function drawGlow(ctx, x, y, r, color = '255,196,107', alpha = 0.35) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
 }
 
+// The beam sweeps; where it crosses the ferry's bearing, the ferry's lamp
+// answers with a pulse and a ring spreads on the water — two lights
+// keeping time. Returns the pulse strength 0..1 for the ferry to use.
+export function beamPulseAt(t, bearing) {
+  const angle = Math.sin(t * 0.35) * 0.9;
+  const diff = Math.abs(angle - bearing);
+  return Math.max(0, 1 - diff * 3.2);
+}
+
 export function drawBeaconBeam(ctx, x, y, t) {
   const angle = Math.sin(t * 0.35) * 0.9;
   ctx.save();
@@ -162,6 +189,16 @@ export function drawBeaconBeam(ctx, x, y, t) {
   ctx.rotate(Math.PI);
   ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(520, -52); ctx.lineTo(520, 52); ctx.lineTo(0, 6); ctx.closePath(); ctx.fill();
   ctx.restore();
+}
+
+export function drawLampEchoRing(ctx, x, y, t, pulse) {
+  if (pulse <= 0.05) return;
+  const phase = (t * 0.7) % 1;
+  ctx.strokeStyle = `rgba(255,227,174,${(0.55 * pulse * (1 - phase)).toFixed(3)})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 14 + phase * 46, 4 + phase * 10, 0, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 export function drawTollRings(ctx, x, y, waveT) {
@@ -204,22 +241,28 @@ export function drawBubble(ctx, x, y, text, alpha) {
   ctx.restore();
 }
 
-export function drawHotspotHints(ctx, hotspots, t, hoveredId) {
+// Hint outlines for ordinary hotspots; the hovered one gets its verb label.
+// Hidden hotspots (the reeds, the gull) are skipped — found, not given.
+export function drawHotspotHints(ctx, hotspots, t, hoveredId, focusedId) {
   for (const h of hotspots) {
+    if (h.hidden && h.id !== hoveredId && h.id !== focusedId) continue;
     const [rx, ry, rw, rh] = h.rect;
     const cx = rx + rw / 2, cy = ry + rh / 2;
     const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + cx * 0.02);
     const isHover = h.id === hoveredId;
+    const isFocus = h.id === focusedId;
     ctx.save();
-    ctx.strokeStyle = isHover ? 'rgba(255,196,107,0.95)' : `rgba(255,196,107,${(0.20 + 0.18 * pulse).toFixed(3)})`;
-    ctx.lineWidth = isHover ? 2.6 : 1.6;
+    ctx.strokeStyle = isHover || isFocus ? 'rgba(255,196,107,0.95)' : `rgba(255,196,107,${(0.20 + 0.18 * pulse).toFixed(3)})`;
+    ctx.lineWidth = isHover || isFocus ? 2.6 : 1.6;
+    if (isFocus && !isHover) ctx.setLineDash([7, 5]);
     ctx.beginPath();
     ctx.roundRect(rx, ry, rw, rh, 10);
     ctx.stroke();
+    ctx.setLineDash([]);
     // small verb spark at the corner so hotspots read as usable at a glance
-    ctx.fillStyle = isHover ? '#ffc46b' : `rgba(255,196,107,${(0.5 + 0.4 * pulse).toFixed(3)})`;
-    ctx.beginPath(); ctx.arc(rx + rw - 4, ry + 4, isHover ? 5 : 3.6, 0, Math.PI * 2); ctx.fill();
-    if (isHover) {
+    ctx.fillStyle = isHover || isFocus ? '#ffc46b' : `rgba(255,196,107,${(0.5 + 0.4 * pulse).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(rx + rw - 4, ry + 4, isHover || isFocus ? 5 : 3.6, 0, Math.PI * 2); ctx.fill();
+    if (isHover || (isFocus && !hoveredId)) {
       ctx.font = 'bold 15px Georgia, serif';
       const label = `${h.verb} · ${h.name}`;
       const w = ctx.measureText(label).width + 18;
@@ -233,7 +276,31 @@ export function drawHotspotHints(ctx, hotspots, t, hoveredId) {
       ctx.fillText(label, lx + w / 2, ly + 18);
     }
     ctx.restore();
+    void cy;
   }
+}
+
+// A soft darkening at the frame's edges so the painted centre holds the eye.
+export function drawVignette(ctx) {
+  const g = ctx.createRadialGradient(480, 270, 300, 480, 270, 640);
+  g.addColorStop(0, 'rgba(4,6,14,0)');
+  g.addColorStop(1, 'rgba(4,6,14,0.42)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 960, 540);
+}
+
+// A pool of lamplight on the ground, breathing with the flame.
+export function drawLightPool(ctx, x, y, r, t, color = '255,170,90') {
+  const flick = 0.85 + 0.15 * Math.sin(t * 9.3 + x) + 0.06 * Math.sin(t * 23.7);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, 0.24);
+  const g = ctx.createRadialGradient(0, 0, 4, 0, 0, r);
+  g.addColorStop(0, `rgba(${color},${(0.30 * flick).toFixed(3)})`);
+  g.addColorStop(1, `rgba(${color},0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 
 export function updateParticles(state, dt) {

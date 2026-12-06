@@ -1,21 +1,26 @@
 // Main: boot, input, walking, and the beat runner that plays what the
 // story decides. Clicks answer at once — a ripple, a reaction bubble,
 // Wren turning and walking — and double-click hurries her. Hovering a
-// hotspot previews its verb and what will answer back; the cursor badge
-// carries the verb with it.
+// hotspot previews its verb (near-misses snap magnetically); the cursor
+// badge carries the verb with it. The keyboard can do everything the
+// mouse can, items drag onto hotspots, acts open under title cards, and
+// a minute of stillness earns an in-character hint.
 
 import { createGameState } from './state.js';
 import { visibleHotspots, hotspotAt, previewFor } from './hotspots.js';
 import { interact, reactionFor } from './story.js';
-import { bramTopics, selaTopics, endingLines } from './memory.js';
+import { bramTopics, selaTopics, endingLines, choiceEchoes } from './memory.js';
 import { DialoguePlayer } from './dialogue.js';
 import { renderInventory } from './inventory.js';
 import { renderChapters, jumpToChapter } from './chapters.js';
+import { pollIdleHint, askForHint } from './hints.js';
+import { installKeyboard, focusedHotspot, syncFocusTo } from './keyboard.js';
 import { drawJettyScene } from './jetty.js';
 import { drawDeckScene } from './deck.js';
 import { drawShoreScene } from './shore.js';
+import { drawEpilogueScene } from './epilogue.js';
 import { drawWren } from './people.js';
-import { drawHotspotHints, updateParticles, drawParticles, spawnSparks } from './ambience.js';
+import { drawHotspotHints, drawVignette, updateParticles, drawParticles, spawnSparks } from './ambience.js';
 import { playSfx, setSoundEnabled } from './audio.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -28,11 +33,21 @@ const els = {
   topicsList: document.getElementById('topics-list'),
   preview: document.getElementById('hover-preview'),
   badge: document.getElementById('cursor-badge'),
+  actCard: document.getElementById('act-card'),
+  actCardText: document.getElementById('act-card-text'),
   inventory: document.getElementById('inventory-items'),
   chaptersPanel: document.getElementById('chapters-panel'),
   chaptersList: document.getElementById('chapters-list'),
   ending: document.getElementById('ending'),
   endingLines: document.getElementById('ending-lines'),
+  endingEchoes: document.getElementById('ending-echoes'),
+};
+
+const ACT_TITLES = {
+  1: 'Act I — The Jetty',
+  2: 'Act II — The Ferry Deck',
+  3: 'Act III — The Far Shore',
+  4: 'Epilogue — Home Water',
 };
 
 const state = createGameState();
@@ -44,17 +59,30 @@ let topicResolver = null;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function refreshInventory() {
-  renderInventory(state, els.inventory, (itemId) => {
-    state.selectedItem = state.selectedItem === itemId ? null : itemId;
-    playSfx('click');
-    refreshInventory();
-    updatePreview();
-  });
+  renderInventory(state, els.inventory,
+    (itemId) => {
+      state.selectedItem = state.selectedItem === itemId ? null : itemId;
+      playSfx('click');
+      refreshInventory();
+      updatePreview();
+    },
+    (itemId, clientX, clientY) => {
+      // A drag ended: if it landed on a hotspot, use the item there.
+      const rect = canvas.getBoundingClientRect();
+      const x = (clientX - rect.left) * (960 / rect.width);
+      const y = (clientY - rect.top) * (540 / rect.height);
+      const spot = (x >= 0 && x <= 960 && y >= 0 && y <= 540) ? hotspotAt(state, x, y, 18) : null;
+      state.selectedItem = itemId;
+      refreshInventory();
+      if (spot && !state.busy && !dialogue.active && !dialogue.topicsOpen) activateHotspot(spot);
+      else updatePreview();
+    });
 }
 
 function updatePreview() {
-  if (hovered && !dialogue.active && !dialogue.topicsOpen) {
-    els.preview.textContent = previewFor(state, hovered);
+  const spot = hovered ?? focusedHotspot(state);
+  if (spot && !dialogue.active && !dialogue.topicsOpen) {
+    els.preview.textContent = previewFor(state, spot);
     els.preview.classList.add('visible');
   } else {
     els.preview.classList.remove('visible');
@@ -72,6 +100,16 @@ function walkTo(x, hurry = false) {
   p.hurry = hurry;
   p.facing = p.tx >= p.x ? 1 : -1;
   p.pose = 'idle';
+}
+
+async function showActCard(act) {
+  els.actCardText.textContent = ACT_TITLES[act] ?? '';
+  els.actCard.hidden = false;
+  requestAnimationFrame(() => els.actCard.classList.add('show'));
+  await wait(1500);
+  els.actCard.classList.remove('show');
+  await wait(450);
+  els.actCard.hidden = true;
 }
 
 async function runBeats(beats) {
@@ -99,17 +137,29 @@ async function runBeats(beats) {
       state.fx.flareT = 1;
       spawnSparks(state, state.player.x + 24 * state.player.facing, state.player.y - 70, 16);
       await wait(520);
+    } else if (beat.anim === 'sparkle') {
+      spawnSparks(state, state.player.x + 18 * state.player.facing, state.player.y - 60, 18);
+      await wait(620);
     } else if (beat.anim === 'crossing') {
       state.fx.crossingT = 1;
       await wait(1700);
     } else if (beat.anim === 'beam') {
       await wait(1300);
+    } else if (beat.anim === 'depart') {
+      playSfx('farewell');
+      const start = performance.now();
+      while (performance.now() - start < 2600) {
+        state.fx.ferryDrift = Math.min(1, state.fx.ferryDrift + 0.012);
+        await wait(40);
+      }
     } else if (beat.goto) {
+      await showActCard(beat.goto);
       state.act = beat.goto;
       state.chaptersUnlocked = Math.max(state.chaptersUnlocked, beat.goto);
-      state.player.x = beat.goto === 2 ? 150 : beat.goto === 3 ? 320 : 520;
+      state.player.x = beat.goto === 2 ? 150 : beat.goto === 3 ? 320 : beat.goto === 4 ? 470 : 520;
       state.player.tx = state.player.x;
       state.player.walking = false;
+      state.focusIndex = -1;
       pendingInteract = null;
       hovered = null;
       refreshInventory();
@@ -148,6 +198,12 @@ function showEnding() {
     p.textContent = line;
     els.endingLines.appendChild(p);
   }
+  els.endingEchoes.innerHTML = '';
+  for (const echo of choiceEchoes(state)) {
+    const p = document.createElement('p');
+    p.textContent = echo;
+    els.endingEchoes.appendChild(p);
+  }
   els.ending.hidden = false;
   playSfx('beacon');
 }
@@ -157,6 +213,16 @@ async function startInteract(hotspot, itemId) {
   state.selectedItem = null;
   refreshInventory();
   await runBeats(beats);
+}
+
+function activateHotspot(spot, hurry = false) {
+  if (state.busy || dialogue.active || dialogue.topicsOpen || !els.ending.hidden) return;
+  showBubble(reactionFor(state, spot.id));
+  playSfx('click');
+  pendingInteract = { hotspot: spot, itemId: state.selectedItem };
+  syncFocusTo(state, spot);
+  walkTo(spot.standX, hurry);
+  updatePreview();
 }
 
 function canvasPos(evt) {
@@ -169,7 +235,7 @@ function canvasPos(evt) {
 
 canvas.addEventListener('mousemove', (evt) => {
   const { x, y } = canvasPos(evt);
-  hovered = dialogue.topicsOpen ? null : hotspotAt(state, x, y);
+  hovered = dialogue.topicsOpen ? null : hotspotAt(state, x, y, 22);
   canvas.classList.toggle('hotspot-hover', !!hovered);
   if (hovered) {
     els.badge.textContent = hovered.badge;
@@ -187,12 +253,9 @@ canvas.addEventListener('click', (evt) => {
   if (dialogue.topicsOpen || state.busy || !els.ending.hidden) return;
   const { x, y } = canvasPos(evt);
   state.fx.ripples.push({ x, y, age: 0 });
-  const spot = hotspotAt(state, x, y);
+  const spot = hotspotAt(state, x, y, 22);
   if (spot) {
-    showBubble(reactionFor(state, spot.id));
-    playSfx('click');
-    pendingInteract = { hotspot: spot, itemId: state.selectedItem };
-    walkTo(spot.standX, state.player.hurry);
+    activateHotspot(spot, state.player.hurry);
   } else {
     pendingInteract = null;
     walkTo(x, false);
@@ -202,10 +265,9 @@ canvas.addEventListener('click', (evt) => {
 canvas.addEventListener('dblclick', (evt) => {
   if (dialogue.active || dialogue.topicsOpen || state.busy) return;
   const { x, y } = canvasPos(evt);
-  const spot = hotspotAt(state, x, y);
+  const spot = hotspotAt(state, x, y, 22);
   if (spot) {
-    pendingInteract = { hotspot: spot, itemId: state.selectedItem };
-    walkTo(spot.standX, true);
+    activateHotspot(spot, true);
   } else {
     walkTo(x, true);
   }
@@ -221,10 +283,22 @@ document.getElementById('topics-close').addEventListener('click', () => {
   dialogue.closeTopics();
 });
 
-document.getElementById('btn-hints').addEventListener('click', (e) => {
+function toggleHints() {
   state.hintsOn = !state.hintsOn;
-  e.target.textContent = `Hints: ${state.hintsOn ? 'on' : 'off'}`;
-});
+  document.getElementById('btn-hints').textContent = `Hints: ${state.hintsOn ? 'on' : 'off'}`;
+}
+
+async function giveHintNow() {
+  if (state.busy || dialogue.active || dialogue.topicsOpen || state.act >= 4) return;
+  const lines = askForHint(state);
+  if (!lines) return;
+  state.busy = true;
+  await dialogue.say(lines);
+  state.busy = false;
+}
+
+document.getElementById('btn-hints').addEventListener('click', toggleHints);
+document.getElementById('btn-hint').addEventListener('click', giveHintNow);
 document.getElementById('btn-sound').addEventListener('click', (e) => {
   state.soundOn = !state.soundOn;
   setSoundEnabled(state.soundOn);
@@ -236,7 +310,8 @@ document.getElementById('btn-chapters').addEventListener('click', () => {
     els.chaptersPanel.hidden = true;
     els.ending.hidden = true;
     refreshInventory();
-    showBubble(n === 1 ? 'Act I — the jetty.' : n === 2 ? 'Act II — the ferry deck.' : 'Act III — the far shore.');
+    showBubble(ACT_TITLES[n] + '.');
+    updatePreview();
   });
   els.chaptersPanel.hidden = false;
 });
@@ -255,22 +330,37 @@ document.getElementById('btn-ending-chapters').addEventListener('click', () => {
   document.getElementById('btn-chapters').click();
 });
 
-window.addEventListener('keydown', (evt) => {
-  if (evt.code === 'Space') {
-    evt.preventDefault();
-    if (dialogue.active) dialogue.advance();
-  } else if (evt.key === 'h' || evt.key === 'H') {
-    document.getElementById('btn-hints').click();
-  } else if (['1', '2', '3'].includes(evt.key)) {
-    const n = Number(evt.key);
+installKeyboard(state, dialogue, {
+  onFocusChanged: (spot) => {
+    hovered = null;
+    els.badge.classList.remove('visible');
+    canvas.classList.toggle('hotspot-hover', !!spot);
+    updatePreview();
+  },
+  activateHotspot: (spot) => activateHotspot(spot, false),
+  walkBy: (dx) => {
+    if (state.busy || !els.ending.hidden) return;
+    pendingInteract = null;
+    walkTo(state.player.x + dx, false);
+  },
+  onInventoryChanged: () => { refreshInventory(); updatePreview(); },
+  toggleHints,
+  jumpChapter: (n) => {
     if (n <= state.chaptersUnlocked && !state.busy) {
       jumpToChapter(state, n);
       els.ending.hidden = true;
       refreshInventory();
+      showBubble(ACT_TITLES[n] + '.');
     }
-  } else if (evt.key === 'Escape') {
+  },
+  closeTopics: () => {
+    if (topicResolver) { const r = topicResolver; topicResolver = null; r(null); }
+    dialogue.closeTopics();
+  },
+  onEscape: () => {
     els.chaptersPanel.hidden = true;
-  }
+    updatePreview();
+  },
 });
 
 function updatePlayer(dt) {
@@ -306,14 +396,27 @@ function frame(ts) {
   const t = state.time;
   updatePlayer(dt);
   updateParticles(state, dt);
+  // the ferry drifts out slowly once her farewell is heard
+  if (state.act === 4 && state.flags.ferryFarewell && !state.flags.ferryGone) {
+    state.fx.ferryDrift = Math.min(0.45, state.fx.ferryDrift + dt * 0.008);
+  }
+  // idle hints: a minute without progress earns an in-character nudge
+  const canSpeak = !state.busy && !dialogue.active && !dialogue.topicsOpen && els.ending.hidden && !state.player.walking;
+  const hintLines = pollIdleHint(state, canSpeak);
+  if (hintLines) {
+    state.busy = true;
+    dialogue.say(hintLines).then(() => { state.busy = false; });
+  }
   if (state.act === 1) drawJettyScene(ctx, state, t);
   else if (state.act === 2) drawDeckScene(ctx, state, t);
-  else drawShoreScene(ctx, state, t);
+  else if (state.act === 3) drawShoreScene(ctx, state, t);
+  else drawEpilogueScene(ctx, state, t);
   if (state.hintsOn && !dialogue.topicsOpen) {
-    drawHotspotHints(ctx, visibleHotspots(state), t, hovered?.id ?? null);
+    drawHotspotHints(ctx, visibleHotspots(state), t, hovered?.id ?? null, focusedHotspot(state)?.id ?? null);
   }
-  drawWren(ctx, state.player, t);
+  drawWren(ctx, state.player, t, state.act === 1 && !state.flags.handsWarm);
   drawParticles(ctx, state, t);
+  drawVignette(ctx);
   requestAnimationFrame(frame);
 }
 
@@ -326,6 +429,6 @@ async function intro() {
   ]);
 }
 
-window.__ferryGame = { state, dialogue, version: 'v3' };
+window.__ferryGame = { state, dialogue, version: 'v4' };
 requestAnimationFrame(frame);
 intro();

@@ -1,8 +1,9 @@
 // Memory: what Bram and Sela remember about the player, the topics that
-// unlock because of it, and the ending lines that pay those memories off.
-// Branches: first thing touched, cat fed vs only petted, timetable read,
-// fire lit before being asked — plus Act Three payoffs: Miso the stowaway,
-// Sela recalling the fire, and Bram's voice carrying across the water.
+// unlock because of it, the epilogue farewells that pay those memories off
+// one last time, and the choice echoes on the ending card. Branches: first
+// thing touched, cat fed vs only petted, timetable read, fire lit before
+// being asked, the bottle in the reeds — plus Act Three payoffs: Miso the
+// stowaway, Sela recalling the fire, Bram's voice across the water.
 
 const FIRST_TOUCH_LINES = {
   bell: 'Bram: “You went for the bell first. Most people do. The fog makes gamblers of us all.”',
@@ -74,6 +75,17 @@ export function bramTopics(state) {
         ['Bram', 'Small print’s where the river hides its rules. Sela keeps that beacon — or kept it. It’s gone dark this week.'],
         ['Wren', 'Then someone has to light it from the shore side.'],
         ['Bram', 'Someone with warm hands and a good knot, maybe.'],
+      ],
+    });
+  }
+  if (f.bottleFound) {
+    topics.push({
+      id: 'bottle', label: 'The bottle in the reeds',
+      lines: [
+        ['Wren', 'There was a bottle in the reeds. Corked, with a note: “For whoever rings third — the river keeps its promises. E.”'],
+        ['Bram', '…E. was my sister. Taught me the knot, taught Sela the lamps. She left that the winter she crossed for good.'],
+        ['Wren', 'Should I put it back?'],
+        ['Bram', 'You rang third, didn’t you? Then it was addressed to you. Keep the promise, Wren. That’s the whole postage.'],
       ],
     });
   }
@@ -159,6 +171,26 @@ export function selaTopics(state) {
       });
     }
   }
+  if (state.act === 4) {
+    topics.push({
+      id: 'bothlights', label: 'Both lights burning',
+      lines: [
+        ['Sela', 'One light to leave by, one to steer by, one to arrive by. Tonight all three are lit, and I get to just… watch.'],
+        ['Wren', 'You could come aboard next time.'],
+        ['Sela', 'Somebody has to be the shore, Wren. Tonight, gladly.'],
+      ],
+    });
+    if (f.bottleFound) {
+      topics.push({
+        id: 'ebottle', label: 'E.’s bottle',
+        lines: [
+          ['Sela', 'Bram told me you found her bottle. E. taught me the lamps, you know — “a light is a promise you keep twice.”'],
+          ['Wren', 'Twice?'],
+          ['Sela', 'Once when you light it. Once when you come back to check.'],
+        ],
+      });
+    }
+  }
   topics.push({
     id: 'river', label: 'The river at night',
     lines: [
@@ -170,16 +202,53 @@ export function selaTopics(state) {
   return topics;
 }
 
+// The epilogue's three farewells. Each recycles a memory branch, so the
+// goodbye a player hears is the goodbye their choices wrote.
+export function epilogueFarewells(state) {
+  const f = state.flags;
+  const bram = f.litBeforeAsked
+    ? '“Impatient hands! Careful heart! Same time tomorrow, Wren — try not to light anything before I ask!”'
+    : f.firstTouch === 'cat'
+      ? '“Miso first! Correct order of business! Same time tomorrow, Wren!”'
+      : '“Steady hands, sound knot! Same time tomorrow, Wren!”';
+  const sela = f.readBoard
+    ? 'Sela: “23:40, small print and all — and we made it. The timetable can keep its rules; we kept ours.”'
+    : 'Sela: “You never did read my small print, and you lit the beacon anyway. Some people navigate by heart. It worked.”';
+  const miso = f.catFed
+    ? 'Miso, from the beacon steps, offers one slow blink — the highest honour her office bestows.'
+    : f.catPetted
+      ? 'Somewhere across the water, Miso is keeping accounts. The pat is remembered kindly. The fish is still outstanding.'
+      : 'Across the water, Miso audits the jetty alone, unimpressed by everyone.';
+  return { bram, sela, miso };
+}
+
 export function endingLines(state) {
   const f = state.flags;
   const lines = [
-    'The beacon turns its slow beam over home water, and the ferry sighs against the far jetty.',
+    'The beacon turns its slow beam over home water, and the ferry’s lamp answers it, pulse for pulse, until both are small.',
   ];
-  if (f.catFed) lines.push('Miso sits on the beacon steps like she lit it herself. She only sails for people who feed her — and tonight, she sailed.');
   if (f.parcelReturned) lines.push('In your pocket, a brass shore token: proof that carrying things across is its own kind of light.');
-  if (f.readBoard) lines.push('23:40, the timetable said. The last ferry, on time — small print and all.');
-  if (f.litBeforeAsked) lines.push('Across the water, Bram’s voice, faint and pleased: “Impatient hands! Careful heart!”');
-  else if (f.firstTouch === 'cat') lines.push('Across the water, Bram’s voice, faint and pleased: “Miso first! Correct order of business!”');
+  if (f.bottleFound) lines.push('And in your other pocket, a corked bottle’s promise, kept: the river keeps its promises, and so, tonight, did you.');
   lines.push('Warmth. Rope. Bell. Light. Home.');
   return lines;
+}
+
+// The ending card's choice echoes: one line per remembered choice, so the
+// player sees their own night handed back to them.
+export function choiceEchoes(state) {
+  const f = state.flags;
+  const echoes = [];
+  echoes.push(f.catFed
+    ? 'You fed Miso — and she sailed with you, and lit the beacon steps by sitting on them.'
+    : f.catPetted
+      ? 'You petted Miso but never fed her. She remembers the pat kindly, and the empty hand precisely.'
+      : 'You never stopped for Miso. The jetty’s smallest official has filed you under “unreviewed.”');
+  echoes.push(f.readBoard
+    ? 'You read the small print — so the beacon was never a surprise, only a promise to keep.'
+    : 'You never read the small print. The beacon surprised you, and you lit it anyway.');
+  echoes.push(f.litBeforeAsked
+    ? 'You lit the fire before Bram asked. Impatient hands, careful heart — his words, shouted twice.'
+    : 'You warmed your hands, tied the knot, and never hurried the bell. “Steady,” Bram called it. From him, a poem.');
+  if (f.parcelReturned) echoes.push('You carried a sister’s parcel the last few steps, and the shore paid you in brass.');
+  return echoes;
 }

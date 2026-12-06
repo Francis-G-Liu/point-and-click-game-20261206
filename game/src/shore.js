@@ -4,7 +4,7 @@
 // over home water. Drizzle, the moored ferry, and Bram's distant brazier
 // across the river close the visual rhyme with Act One.
 
-import { drawSky, drawWater, drawFog, drawGlow, drawBeaconBeam, drawDrizzle } from './ambience.js';
+import { drawSky, drawWater, drawFog, drawGlow, drawBeaconBeam, drawDrizzle, drawLightPool } from './ambience.js';
 import { drawSela, drawMiso } from './people.js';
 
 function drawShoreGround(ctx) {
@@ -39,11 +39,17 @@ function drawMooredFerry(ctx, state, t) {
   void state;
 }
 
-function drawRainBarrel(ctx, state) {
+function drawRainBarrel(ctx, state, t) {
   ctx.fillStyle = '#4a5568';
   ctx.beginPath(); ctx.moveTo(124, 356); ctx.lineTo(186, 356); ctx.lineTo(180, 422); ctx.lineTo(130, 422); ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(200,216,255,0.5)';
   ctx.beginPath(); ctx.ellipse(155, 356, 31, 6, 0, 0, Math.PI * 2); ctx.fill();
+  // rain rings on the barrel's surface
+  ctx.strokeStyle = 'rgba(200,216,255,0.35)'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 3; i++) {
+    const phase = (t * 0.8 + i * 0.37) % 1;
+    ctx.beginPath(); ctx.ellipse(140 + i * 16, 356, 3 + phase * 7, 1 + phase * 2, 0, 0, Math.PI * 2); ctx.stroke();
+  }
   if (state.flags.ragRinsed) {
     ctx.fillStyle = '#d8d2c0';
     ctx.fillRect(176, 360, 16, 22);
@@ -87,13 +93,14 @@ function drawNiche(ctx, state, t) {
   ctx.beginPath(); ctx.moveTo(508, 392); ctx.lineTo(508, 330); ctx.quadraticCurveTo(528, 310, 548, 330); ctx.lineTo(548, 392); ctx.closePath(); ctx.fill();
   if (state.flags.lanternLit) {
     drawGlow(ctx, 528, 352, 52, '255,214,138', 0.45);
+    const flick = Math.sin(t * 10.5) * 1.1;
     ctx.fillStyle = '#ffd98a';
-    ctx.beginPath(); ctx.ellipse(528, 354, 5, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(528, 354, 5, 8 + flick, 0, 0, Math.PI * 2); ctx.fill();
+    drawLightPool(ctx, 528, 398, 60, t, '255,214,138');
   } else {
     ctx.strokeStyle = '#8d97ad'; ctx.lineWidth = 2;
     ctx.strokeRect(520, 340, 16, 22);
   }
-  void t;
 }
 
 function drawBeacon(ctx, state, t) {
@@ -118,6 +125,7 @@ function drawBeacon(ctx, state, t) {
     ctx.beginPath(); ctx.arc(661, 172, 17, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff8e0';
     ctx.beginPath(); ctx.arc(661, 172, 8, 0, Math.PI * 2); ctx.fill();
+    drawLightPool(ctx, 661, 420, 150, t, '255,224,150');
   } else if (f.lensClean) {
     ctx.fillStyle = 'rgba(200,216,255,0.3)';
     ctx.beginPath(); ctx.arc(661, 172, 16, 0, Math.PI * 2); ctx.fill();
@@ -148,13 +156,13 @@ export function drawShoreScene(ctx, state, t) {
   drawWater(ctx, t, 316, 820, [{ x: 226 }, ...(f.beaconLit ? [{ x: 661 }] : [])]);
   drawMooredFerry(ctx, state, t);
   drawShoreGround(ctx);
-  drawRainBarrel(ctx, state);
+  drawRainBarrel(ctx, state, t);
   drawShoreCrate(ctx, state);
   drawShoreBoard(ctx, state);
   drawNiche(ctx, state, t);
   drawBeacon(ctx, state, t);
   if (f.catFed) drawMiso(ctx, 560, 428, t, true);
-  drawSela(ctx, 819, 452, t);
+  drawSela(ctx, 819, 452, t, f.beaconLit);
   drawDrizzle(ctx, t);
   drawFog(ctx, t, f.beaconLit ? 0.08 : 0.22);
 }

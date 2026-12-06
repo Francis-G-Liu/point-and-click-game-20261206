@@ -1,12 +1,13 @@
-// Story: the three causal puzzle chains and every refusal the night gives
-// when the order is wrong. interact() applies state changes and returns
-// presentation beats (dialogue, sound, animation, scene changes) for the
-// main loop to play. Puzzles are solved from the story, never by trying
-// every object on every other: warmth → knot → bell; cloth → oil → flame;
-// rinse → clean lens → wick → oil → carried flame.
+// Story: the three causal puzzle chains, the epilogue's farewells, two
+// hidden discoveries, and every refusal the night gives when the order is
+// wrong. interact() applies state changes and returns presentation beats
+// (dialogue, sound, animation, scene changes) for the main loop to play.
+// Puzzles are solved from the story, never by trying every object on every
+// other: warmth → knot → bell; cloth → oil → flame; rinse → clean lens →
+// wick → oil → carried flame.
 
-import { giveItem, takeItem, hasItem, noteFirstTouch } from './state.js';
-import { bramFirstTalk, selaFirstTalk } from './memory.js';
+import { giveItem, takeItem, noteFirstTouch } from './state.js';
+import { bramFirstTalk, selaFirstTalk, epilogueFarewells } from './memory.js';
 
 const say = (lines) => ({ say: lines });
 const sfx = (name) => ({ sfx: name });
@@ -24,6 +25,7 @@ export function reactionFor(state, hotspotId) {
     bell: 'Three tolls. No more, no less.',
     bram: 'Bram remembers everything.',
     gangplank: 'Aboard, then.',
+    reeds: 'Something glints there…',
     'gangplank-back': 'Back to the jetty.',
     sela: 'Sela keeps the lamps.',
     rag: 'Sailcloth. Useful.',
@@ -31,25 +33,38 @@ export function reactionFor(state, hotspotId) {
     cleat: 'The last rope.',
     lamp: 'The ferry’s eye.',
     tiller: 'Into the dark water.',
+    gull: 'A passenger, apparently.',
     rainbarrel: 'Clean rainwater.',
     board2: 'The other end of the crossing.',
     niche: 'A flame the wind can’t reach.',
     beacon: 'It must burn before we dock.',
     miso: 'She decided about me.',
+    ferry: 'Her lamp answers the beam.',
+    'bram-voice': 'Bram, across the water.',
   };
   return table[hotspotId] ?? '…';
 }
 
 export function interact(state, hotspotId, itemId) {
-  const f = state.flags;
   noteFirstTouch(state, hotspotId);
   if (state.act === 1) return interactJetty(state, hotspotId, itemId);
   if (state.act === 2) return interactDeck(state, hotspotId, itemId);
-  return interactShore(state, hotspotId, itemId);
+  if (state.act === 3) return interactShore(state, hotspotId, itemId);
+  return interactEpilogue(state, hotspotId, itemId);
 }
 
 function interactJetty(state, id, itemId) {
   const f = state.flags;
+  if (id === 'reeds') {
+    if (!f.bottleFound) {
+      f.bottleFound = true;
+      return [pose('take'), sfx('chime'), anim('sparkle'), say([
+        ['Narration', 'In the reeds where the water turns: a corked bottle, green glass, and inside it a folded note in careful pencil.'],
+        ['Wren', '“For whoever rings third — the river keeps its promises. E.” …Third. That’s me, tonight.'],
+      ])];
+    }
+    return [say([['Wren', 'The reeds keep their counsel now. The bottle’s promise is mine to carry.']])];
+  }
   if (id === 'barrel') {
     if (!f.hasFish && !f.catFed) {
       f.hasFish = true; giveItem(state, 'fish');
@@ -146,6 +161,16 @@ function interactJetty(state, id, itemId) {
 
 function interactDeck(state, id, itemId) {
   const f = state.flags;
+  if (id === 'gull') {
+    if (!f.gullMet) {
+      f.gullMet = true;
+      return [sfx('gull'), say([
+        ['Narration', 'A gull is riding the mast like it paid for the crossing. It regards you the way harbourmasters regard weather.'],
+        ['Wren', 'Evening. I’ll be doing the actual work, then.'],
+      ])];
+    }
+    return [sfx('gull'), say([['Wren', 'The gull has filed its opinion and gone back to sleep. Management.']])];
+  }
   if (id === 'gangplank-back') {
     return [sfx('creak'), { goto: 1 }, say([['Narration', 'Back to the jetty. The fog is thinner than it was; the night is keeping its side of the bargain.']])];
   }
@@ -282,10 +307,14 @@ function interactShore(state, id, itemId) {
       return [pose('use'), sfx('spark'), say([['Wren', 'The wind off the water snatches every spark before it lands. I need a sheltered flame to carry up — the lantern niche, by the steps.']])];
     }
     f.beaconLit = true;
+    f.epilogue = true;
+    state.chaptersUnlocked = Math.max(state.chaptersUnlocked, 4);
     return [pose('use'), sfx('flare'), sfx('beacon'), anim('beam'), say([
       ['Narration', 'You touch the carried flame to the wick — and the beacon wakes all at once, throwing its beam across the water in a slow, astonished sweep.'],
       ['Sela', 'There she is! Bring her in, Wren — home water, home light!'],
-    ]), { ending: true }];
+    ]), { goto: 4 }, say([
+      ['Narration', 'The ferry sighs against the far jetty and takes on her night passengers: nobody, and everybody’s promises. In a moment she’ll cast off again — but first, the farewells.'],
+    ])];
   }
   if (id === 'miso') {
     return [pose('use'), sfx('purr'), say([['Narration', 'Miso sits on the beacon steps like she lit it herself, and permits one pat — the crossing tax, paid in full.']])];
@@ -295,6 +324,56 @@ function interactShore(state, id, itemId) {
     if (!f.selaShoreMet) { f.selaShoreMet = true; beats.push(say(selaFirstTalk(state))); }
     beats.push({ topics: 'sela' });
     return beats;
+  }
+  return [say([['Wren', 'Nothing answers there.']])];
+}
+
+// The epilogue: no puzzle, only goodbyes. Hearing the ferry's farewell arms
+// the ending; watching her go plays it. Every farewell recycles a memory.
+function interactEpilogue(state, id) {
+  const f = state.flags;
+  const farewells = epilogueFarewells(state);
+  if (id === 'sela') {
+    const beats = [];
+    if (!f.heardSelaFarewell) {
+      f.heardSelaFarewell = true;
+      beats.push(say([['Narration', farewells.sela]]));
+    }
+    beats.push({ topics: 'sela' });
+    return beats;
+  }
+  if (id === 'bram-voice') {
+    if (!f.heardBramFarewell) {
+      f.heardBramFarewell = true;
+      return [sfx('horn'), say([
+        ['Narration', 'You cup your hands and call across the water. A pause — then Bram’s voice comes back over the river, faint and pleased.'],
+        ['Bram', farewells.bram],
+      ])];
+    }
+    return [say([['Wren', 'Bram’s brazier burns small and steady across the water. He’ll keep it lit until the ferry’s home. He always does.']])];
+  }
+  if (id === 'miso') {
+    f.heardMisoFarewell = true;
+    return [pose('use'), sfx('purr'), say([['Narration', farewells.miso]])];
+  }
+  if (id === 'beacon') {
+    return [say([['Wren', 'The beam turns, and every time it passes the ferry, her lamp answers — pulse for pulse, promise for promise.']])];
+  }
+  if (id === 'ferry') {
+    if (!f.ferryFarewell) {
+      f.ferryFarewell = true;
+      return [sfx('horn'), say([
+        ['Narration', 'The ferry casts off into the lit water. Her lamp brightens each time the beacon’s beam sweeps past, like the two lights are keeping time together.'],
+        ['Sela', 'There she goes. Both ends of the river, lit. That’s the whole job, Wren — that was always the whole job.'],
+        ['Wren', 'Warmth, rope, bell…'],
+        ['Sela', '…light, and home. Watch her a moment more, then let her go.'],
+      ])];
+    }
+    f.ferryGone = true;
+    return [anim('depart'), say([
+      ['Narration', farewells.miso],
+      ['Narration', 'The ferry’s lamp shrinks to a point, answers the beam one last time, and is gone into the home water.'],
+    ]), { ending: true }];
   }
   return [say([['Wren', 'Nothing answers there.']])];
 }

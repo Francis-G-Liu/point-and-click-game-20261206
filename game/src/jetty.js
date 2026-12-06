@@ -1,8 +1,10 @@
 // Act One scene: the foggy jetty — brazier, kindling, fish barrel,
 // timetable board, Miso, the ferry bell, Bram, and (after three tolls)
-// the ferry herself sliding in with her gangplank down.
+// the ferry herself sliding in with her gangplank down. Across the water
+// the ferry's silhouette waits from the first frame, her lamp a small
+// promise; in the reeds at the water's edge, something glints.
 
-import { drawSky, drawFarShore, drawWater, drawFog, drawGlow, drawTollRings, drawTollPips } from './ambience.js';
+import { drawSky, drawFarShore, drawWater, drawFog, drawGlow, drawTollRings, drawTollPips, drawLightPool } from './ambience.js';
 import { drawBram, drawMiso } from './people.js';
 
 function drawPlanks(ctx) {
@@ -18,6 +20,22 @@ function drawPlanks(ctx) {
   // posts into the water
   ctx.fillStyle = '#2c241b';
   ctx.fillRect(60, 388, 14, 30); ctx.fillRect(470, 388, 14, 30); ctx.fillRect(880, 388, 14, 30);
+}
+
+function drawReeds(ctx, state, t) {
+  // reed clump at the water's edge; the bottle glints until found
+  ctx.strokeStyle = '#2e4034'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (let i = 0; i < 9; i++) {
+    const rx = 14 + i * 7;
+    const sway = Math.sin(t * 1.3 + i * 1.1) * 2.4;
+    ctx.beginPath(); ctx.moveTo(rx, 402); ctx.quadraticCurveTo(rx + sway, 372, rx + sway * 1.8, 348 + (i % 3) * 6); ctx.stroke();
+  }
+  if (!state.flags.bottleFound) {
+    const glint = 0.5 + 0.5 * Math.sin(t * 2.6);
+    drawGlow(ctx, 44, 372, 16 + glint * 8, '190,230,200', 0.30 + glint * 0.25);
+    ctx.fillStyle = `rgba(210,245,220,${(0.55 + glint * 0.4).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(44, 372, 2.4, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 function drawBrazier(ctx, state, t) {
@@ -37,6 +55,7 @@ function drawBrazier(ctx, state, t) {
     ctx.beginPath(); ctx.moveTo(122, 356); ctx.quadraticCurveTo(140, 318 + flick, 158, 356); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#ffd98a';
     ctx.beginPath(); ctx.moveTo(130, 356); ctx.quadraticCurveTo(140, 334 + flick * 0.6, 150, 356); ctx.closePath(); ctx.fill();
+    drawLightPool(ctx, 140, 420, 110, t);
   }
 }
 
@@ -101,6 +120,34 @@ function drawBell(ctx, state, t) {
   if (state.fx.tollWaveT > 0) drawTollRings(ctx, 706, 228, state.fx.tollWaveT);
 }
 
+// The ferry waiting across the water: hull, cabin, mast, one small lamp.
+// She is there from the first frame — the crossing's other end, listening.
+function drawFerryWaiting(ctx, state, t) {
+  const f = state.flags;
+  const bob = Math.sin(t * 1.1) * 2;
+  ctx.save();
+  ctx.translate(0, bob);
+  ctx.fillStyle = '#26304d';
+  ctx.beginPath(); ctx.moveTo(516, 324); ctx.lineTo(706, 324); ctx.lineTo(678, 350); ctx.lineTo(544, 350); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#33406b';
+  ctx.fillRect(540, 296, 140, 30);
+  ctx.fillStyle = '#3d4a75';
+  ctx.fillRect(574, 266, 72, 32);
+  ctx.fillStyle = '#ffc46b';
+  ctx.fillRect(586, 276, 12, 10); ctx.fillRect(608, 276, 12, 10);
+  ctx.strokeStyle = '#2c241b'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(662, 296); ctx.lineTo(662, 226); ctx.stroke();
+  // her lamp: faint until the second toll tells her we're serious
+  const lampAlpha = f.tolls >= 2 ? 0.95 : 0.6 + 0.12 * Math.sin(t * 2);
+  drawGlow(ctx, 610, 308, 38, '255,196,107', 0.45 * lampAlpha);
+  ctx.fillStyle = `rgba(255,217,138,${lampAlpha.toFixed(3)})`;
+  ctx.beginPath(); ctx.arc(610, 308, 4, 0, Math.PI * 2); ctx.fill();
+  drawGlow(ctx, 548, 308, 22, '255,196,107', 0.3 * lampAlpha);
+  ctx.fillStyle = `rgba(255,217,138,${(lampAlpha * 0.85).toFixed(3)})`;
+  ctx.beginPath(); ctx.arc(548, 308, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 function drawFerryArrived(ctx, state, t) {
   const bob = Math.sin(t * 1.2) * 3;
   ctx.save();
@@ -137,22 +184,19 @@ export function drawJettyScene(ctx, state, t) {
   drawFarShore(ctx, t, 0.3 + f.tolls * 0.22);
   const reflections = f.fireLit ? [{ x: 140 }] : [];
   if (f.ferryHere) reflections.push({ x: 548 });
-  if (f.tolls >= 2 && !f.ferryHere) {
-    // the ferry's answering light, far out
-    drawGlow(ctx, 560, 318, 26, '255,196,107', 0.5);
-    ctx.fillStyle = '#ffd98a';
-    ctx.beginPath(); ctx.arc(560, 318, 3.4, 0, Math.PI * 2); ctx.fill();
-  }
+  else reflections.push({ x: 610 });
   drawWater(ctx, t, 316, 820, reflections);
   if (f.ferryHere) drawFerryArrived(ctx, state, t);
+  else drawFerryWaiting(ctx, state, t);
   drawPlanks(ctx);
+  drawReeds(ctx, state, t);
   drawBoard(ctx, state);
   drawBrazier(ctx, state, t);
   drawWoodpile(ctx);
   drawBarrel(ctx, state);
   drawBell(ctx, state, t);
   drawMiso(ctx, 596, 440, t, f.catFed);
-  drawBram(ctx, 831, 452, t, false);
+  drawBram(ctx, 831, 452, t, false, f.fireLit ? 'warm' : 'stern');
   drawFog(ctx, t, Math.max(0.12, 1 - f.tolls * 0.3));
   drawTollPips(ctx, f.tolls);
 }

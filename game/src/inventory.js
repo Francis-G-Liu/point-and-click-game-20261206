@@ -1,6 +1,8 @@
 // Inventory: item definitions, the little painted icons in the strip,
 // and rendering the strip itself. Clicking an item selects it; the next
-// hotspot click uses it there. Clicking it again puts it away.
+// hotspot click uses it there. Dragging an item onto a hotspot uses it
+// there directly. Each slot carries its I-key order so the keyboard path
+// is visible too.
 
 import { itemName } from './hotspots.js';
 
@@ -42,7 +44,7 @@ function drawIcon(ctx, itemId) {
   } else if (itemId === 'oilcan') {
     ctx.fillStyle = '#b08a4f';
     ctx.fillRect(11, 14, 15, 17);
-    ctx.beginPath(); ctx.moveTo(26, 16); ctx.lineTo(33, 9); ctx.lineTo(35, 12); ctx.lineTo(27, 20); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(26, 16); ctx.lineTo(33, 9); ctx.lineTo(35, 12); ctx.lineTo(27, 20); closePathSafe(ctx); ctx.fill();
     ctx.fillStyle = '#7d5f33'; ctx.fillRect(15, 9, 7, 5);
   } else if (itemId === 'wick') {
     ctx.strokeStyle = '#e8e4d8'; ctx.lineWidth = 3;
@@ -65,28 +67,85 @@ function drawIcon(ctx, itemId) {
   }
 }
 
-export function renderInventory(state, container, onSelect) {
+function closePathSafe(ctx) { ctx.closePath(); }
+
+export function shortItemLabel(itemId) {
+  return itemName(itemId)
+    .replace(' striker', '').replace('sailcloth ', '').replace('lit storm ', '')
+    .replace('wrapped ', '').replace('shore ', '').replace('dried ', '');
+}
+
+// Renders the strip. onSelect(itemId) for clicks; onDrop(itemId, clientX,
+// clientY) when a drag ends, so the main loop can resolve the drop target.
+export function renderInventory(state, container, onSelect, onDrop) {
   container.innerHTML = '';
-  for (const itemId of state.inventory) {
+  state.inventory.forEach((itemId, index) => {
     const el = document.createElement('div');
     el.className = 'inv-item' + (state.selectedItem === itemId ? ' selected' : '');
     el.dataset.item = itemId;
-    el.title = `${itemName(itemId)} — ${ITEM_DEFS[itemId]?.blurb ?? ''}`;
+    el.title = `${itemName(itemId)} — ${ITEM_DEFS[itemId]?.blurb ?? ''} (drag onto a hotspot to use)`;
     const canvas = document.createElement('canvas');
     canvas.width = 38; canvas.height = 38;
     drawIcon(canvas.getContext('2d'), itemId);
     el.appendChild(canvas);
     const label = document.createElement('span');
     label.className = 'inv-name';
-    label.textContent = itemName(itemId).replace(' striker', '').replace('sailcloth ', '').replace('lit storm ', '').replace('wrapped ', '').replace('shore ', '');
+    label.textContent = shortItemLabel(itemId);
     el.appendChild(label);
+    const key = document.createElement('span');
+    key.className = 'inv-key';
+    key.textContent = String(index + 1);
+    el.appendChild(key);
     el.addEventListener('click', () => onSelect(itemId));
+    attachDrag(el, itemId, onDrop);
     container.appendChild(el);
-  }
+  });
   if (state.inventory.length === 0) {
     const empty = document.createElement('span');
     empty.textContent = 'Empty pockets.';
     empty.style.color = '#b9b2a0';
     container.appendChild(empty);
   }
+}
+
+// Pointer drag: a ghost icon follows the cursor; releasing over the stage
+// drops the item there, releasing anywhere else just selects it.
+function attachDrag(el, itemId, onDrop) {
+  el.addEventListener('pointerdown', (evt) => {
+    const startX = evt.clientX, startY = evt.clientY;
+    let dragging = false;
+    const ghost = ensureGhost();
+    const move = (e) => {
+      if (!dragging && Math.hypot(e.clientX - startX, e.clientY - startY) < 7) return;
+      dragging = true;
+      el.classList.add('dragging');
+      ghost.classList.add('on');
+      ghost.style.left = `${e.clientX - 23}px`;
+      ghost.style.top = `${e.clientY - 23}px`;
+      const gc = ghost.querySelector('canvas');
+      if (gc && gc.dataset.item !== itemId) { gc.dataset.item = itemId; drawIcon(gc.getContext('2d'), itemId); }
+    };
+    const up = (e) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      el.classList.remove('dragging');
+      ghost.classList.remove('on');
+      if (dragging) onDrop(itemId, e.clientX, e.clientY);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
+}
+
+function ensureGhost() {
+  let ghost = document.getElementById('drag-ghost');
+  if (!ghost) {
+    ghost = document.createElement('div');
+    ghost.id = 'drag-ghost';
+    const canvas = document.createElement('canvas');
+    canvas.width = 38; canvas.height = 38;
+    ghost.appendChild(canvas);
+    document.body.appendChild(ghost);
+  }
+  return ghost;
 }

@@ -4,25 +4,34 @@
 [![rank](https://make.fun/badge/best-point-and-click-game-20261206-2000/Francis-G-Liu/point-and-click-game-20261206/rank.svg)](https://make.fun/bounty/best-point-and-click-game-20261206-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-point-and-click-game-20261206-2000)
 [![reward](https://make.fun/badge/best-point-and-click-game-20261206-2000/Francis-G-Liu/point-and-click-game-20261206/reward.svg)](https://make.fun/bounty/best-point-and-click-game-20261206-2000?utm_source=github&utm_medium=readme&utm_campaign=best-point-and-click-game-20261206-2000)
 
-A complete, original point and click game in three acts, built for the
-make.fun bounty *best-point-and-click-game-20261206-2000*. It runs offline
-in a desktop browser from its own files — no network request, no build step.
+A complete, original point and click game in three acts and an epilogue,
+built for the make.fun bounty *best-point-and-click-game-20261206-2000*.
+It runs offline in a desktop browser from its own files — no network
+request, no build step.
 
 **The crossing.** Fog on the river, and the last ferry due at 23:40. Wren
-must warm her hands, tie the ferryman's knot, and ring the bell three times
-(Act I); wake the ferry's soot-blind bow lamp — cloth, oil, flame (Act II);
-then land on the far shore and relight the great beacon so the ferry can
-dock: rinse the rag, clean the salt lens, fit a fresh wick, pour the last
-of the oil, and carry a sheltered flame up through the wind (Act III).
+must warm her hands, tie the ferryman's knot, and ring the bell three
+times (Act I); wake the ferry's soot-blind bow lamp — cloth, oil, flame
+(Act II); then land on the far shore and relight the great beacon so the
+ferry can dock: rinse the rag, clean the salt lens, fit a fresh wick,
+pour the last of the oil, and carry a sheltered flame up through the wind
+(Act III). Then the epilogue: the ferry casts off, her lamp answering the
+beacon pulse for pulse, and three farewells recycle everything the night
+remembered about you.
 
-Bram and Sela remember what you did — the first thing you touched, whether
-you fed Miso the cat, whether you read the timetable's small print, whether
-you lit the fire before being asked — and Act III pays those memories off.
+Bram and Sela remember what you did — the first thing you touched,
+whether you fed Miso the cat, whether you read the timetable's small
+print, whether you lit the fire before being asked, whether you found
+the bottle in the reeds — and Act III and the epilogue pay those memories
+off. The ending card hands your choices back to you, one echo each.
 
-**Play.** Point and click: hover previews each hotspot's verb, click walks
-Wren there and uses it, double-click hurries. Click an inventory item, then
-a hotspot, to use it there. Space advances dialogue, » fast-forwards, H
-toggles hotspot hints, and the Chapters panel replays any act you have
+**Play.** Point and click: hover previews each hotspot's verb (near-misses
+snap), click walks Wren there and uses it, double-click hurries. Click an
+inventory item then a hotspot — or drag the item onto it. The whole game
+also plays by keyboard: Tab cycles hotspots, Enter uses the focused one,
+←/→ walk, I cycles items. Space advances dialogue, » fast-forwards, H
+toggles hotspot hints, the Hint button (or a minute of stillness) earns
+an in-character nudge, and the Chapters panel replays any act you have
 reached with the night's memory intact.
 
 ## Layout
