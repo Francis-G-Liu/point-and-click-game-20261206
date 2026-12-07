@@ -1,98 +1,171 @@
-// state.js — the night's state: scene, satchel, puzzle flags, save and load,
-// and the objective ladder that always knows what Noor should do next.
+// state.js — the night's facts: where Wren is, what she carries, what she has
+// done, and the ladder of objectives that always knows the next step.
 
-export const SAVE_KEY = "clockmakers-last-hour-save-v6";
+export const ITEMS = {
+  copperkey: { name: 'Copper key', glyph: '🗝️', blurb: 'The archive key, warm from the map table.' },
+  matches:   { name: 'Matches', glyph: '🔥', blurb: 'A dry box of storm matches.' },
+  fish:      { name: 'Dried fish', glyph: '🐟', blurb: 'Miso would commit crimes for this.' },
+  chart:     { name: 'Sea chart', glyph: '🗺️', blurb: 'Odessa’s chart: Whale, Gull, Anchor — in that order.' },
+  shard1:    { name: 'Lens shard I', glyph: '🔷', blurb: 'A curved shard of signal glass.' },
+  frame:     { name: 'Brass frame', glyph: '⭕', blurb: 'The lens frame, waiting for its glass.' },
+  oil:       { name: 'Oil flask', glyph: '🫙', blurb: 'Lamp oil, and good for rust besides.' },
+  shard3:    { name: 'Lens shard III', glyph: '🔷', blurb: 'Smells faintly of tar and rope.' },
+  shard2:    { name: 'Lens shard II', glyph: '🔷', blurb: 'Cold from the drowned cabinet.' },
+  wrench:    { name: 'Wrench', glyph: '🔧', blurb: 'Heavy enough to argue with bolts.' },
+  lenshalf:  { name: 'Lens (1/3)', glyph: '🔘', blurb: 'One shard seated in the brass frame.' },
+  lensmid:   { name: 'Lens (2/3)', glyph: '🔘', blurb: 'Two shards seated; one gap remains.' },
+  lens:      { name: 'Signal lens', glyph: '💠', blurb: 'Whole again. It hums when the light hits it.' },
+  towerkey:  { name: 'Tower key', glyph: '🔑', blurb: 'From the crow’s nest, of all places.' },
+  lamp:      { name: 'Storm lamp', glyph: '🏮', blurb: 'Lit, and steady in the wind.' },
+  tea:       { name: 'Cup of tea', glyph: '🍵', blurb: 'Strong enough to stand a spoon in.' },
+};
 
 export function freshState() {
   return {
-    started: false,
-    scene: "workshop",
-    noorX: 300,
-    facing: 1,
+    scene: 'hall',
+    x: 300, tx: 300, facing: 1, walking: false, hurry: false,
     inventory: [],
-    selectedItem: null,
-    dials: [2, 1, 3], // sun, moon, star wheels: 0..3 each, scrambled; all upright (0) turns the train
     flags: {},
-    ended: false,
-    ending: null,
+    dials: [1, 2, 0],        // vault safe rings: Whale=0 Gull=1 Anchor=2, scrambled
+    rings: [2, 0, 1],        // observatory star rings, scrambled the other way
+    stars: {},               // hidden brass stars, by scene id
+    memories: {},            // things Odessa will remember at dawn
+    choice: null,            // 'maps' | 'signal' — the mid-night choice
+    ending: null,            // 'bell' | 'light'
+    muted: false,
+    started: false,
+    done: false,
   };
 }
 
-export let state = freshState();
+export let S = freshState();
 
-export function resetState() {
-  state = freshState();
-  return state;
+export function resetState() { S = freshState(); return S; }
+
+export function has(item) { return S.inventory.includes(item); }
+export function give(item) { if (!has(item)) S.inventory.push(item); }
+export function take(item) { S.inventory = S.inventory.filter((i) => i !== item); }
+export function flag(name) { return !!S.flags[name]; }
+export function setFlag(name, value = true) { S.flags[name] = value; }
+export function starCount() { return Object.keys(S.stars).length; }
+
+// The objective ladder. Each rung: the line shown at the top, three hints of
+// growing bluntness, and the hotspot the idle pulse should breathe around.
+export const OBJECTIVES = [
+  { id: 'key', text: 'The tower lens is in pieces. Start with the map table.',
+    hints: ['Something small and useful glints on the map table.',
+      'Take the copper key from the map table.',
+      'Click the map table in the hall and take the copper key.'],
+    pulse: ['hall', 'table'] },
+  { id: 'drawer', text: 'The copper key fits something in the hall.',
+    hints: ['Odessa keeps storm supplies in the hall drawer.',
+      'Use the copper key on the drawer under the map table.',
+      'Select the copper key, then click the drawer.'],
+    pulse: ['hall', 'drawer'] },
+  { id: 'odessa', text: 'Ask Odessa where the lens shards fell.',
+    hints: ['Odessa saw the lens break. She knows where the pieces went.',
+      'Talk to Odessa and ask about the lens.',
+      'Click Odessa, then choose “Where did the shards fall?”'],
+    pulse: ['hall', 'odessa'] },
+  { id: 'chart', text: 'The vault keeps a chart — and the first shard.',
+    hints: ['The vault safe answers to the old sea chart.',
+      'Read the sea chart on the vault wall; note the order of its marks.',
+      'Go to the vault (door at the right of the hall) and read the chart.'],
+    pulse: ['vault', 'chartwall'] },
+  { id: 'safe', text: 'Open the vault safe: Whale, Gull, Anchor.',
+    hints: ['Three rings, three marks from the chart.',
+      'Click each ring until the safe reads Whale, Gull, Anchor from the top.',
+      'Top ring Whale, middle ring Gull, bottom ring Anchor.'],
+    pulse: ['vault', 'safe'] },
+  { id: 'lamp', text: 'The boathouse is dark. Bring it a flame.',
+    hints: ['Something in the boathouse needs light before it gives up its secrets.',
+      'Light the storm lamp in the boathouse with the matches.',
+      'In the boathouse, select the matches and click the storm lamp.'],
+    pulse: ['boathouse', 'lamp'] },
+  { id: 'oil', text: 'Take the oil flask and search the boat by lamplight.',
+    hints: ['The boat’s cabin hides more than rope.',
+      'Take the oil flask, then search the boat cabin for the third shard.',
+      'Click the oil flask, then click the boat cabin.'],
+    pulse: ['boathouse', 'cabin'] },
+  { id: 'sluice', text: 'The drowned stair keeps the second shard. Drain it.',
+    hints: ['The sluice wheel is rusted solid. Rust fears one thing.',
+      'Oil the sluice wheel, then turn it to drain the stair.',
+      'Select the oil flask and click the sluice wheel, then click the wheel again.'],
+    pulse: ['stair', 'wheel'] },
+  { id: 'cabinet', text: 'The water is down. The drowned cabinet can open now.',
+    hints: ['The cabinet under the stair kept its contents dry-ish.',
+      'Open the cabinet with the copper key.',
+      'Select the copper key and click the cabinet on the stair landing.'],
+    pulse: ['stair', 'cabinet'] },
+  { id: 'hatch', text: 'The observatory hatch is bolted. You have a wrench now.',
+    hints: ['The roof hatch bolts have not turned in years.',
+      'Use the wrench on the observatory hatch cover.',
+      'In the observatory, select the wrench and click the hatch cover.'],
+    pulse: ['observatory', 'hatch'] },
+  { id: 'rings', text: 'Turn the star rings to the chart’s order: Whale, Gull, Anchor.',
+    hints: ['The rings want the same order the chart taught you.',
+      'Click the rings until they read Whale, Gull, Anchor from the left.',
+      'Left ring Whale, middle Gull, right Anchor — the crow keeps the tower key.'],
+    pulse: ['observatory', 'rings'] },
+  { id: 'lens', text: 'Seat the three shards in the brass frame.',
+    hints: ['Three shards, one frame. Your hands know the way.',
+      'Combine the brass frame with each shard in your satchel.',
+      'Click the frame, then a shard; repeat until the lens is whole.'],
+    pulse: null },
+  { id: 'tower', text: 'Carry the lens up the signal tower.',
+    hints: ['The tower door waits for its key.',
+      'Unlock the tower door, fit the lens, and light the lamp.',
+      'Tower key on the door, lens on the bracket, matches on the lamp.'],
+    pulse: ['tower', 'door'] },
+  { id: 'choice', text: 'The lens is whole. Choose how Moth comes home.',
+    hints: ['Bell or light — the fog will carry either, differently.',
+      'Ring the fog bell, or kindle the signal light.',
+      'Click the bell or the lamp at the top of the tower.'],
+    pulse: ['tower', 'bell'] },
+  { id: 'dawn', text: 'Dawn. Go down to the dock and meet the Moth.',
+    hints: ['The ferry is coming in. Odessa will be on the dock.',
+      'Take the path down to the dock.',
+      'Click the dock path at the foot of the tower.'],
+    pulse: ['tower', 'dockpath'] },
+];
+
+export function currentObjective() {
+  const f = S.flags;
+  if (!has('copperkey') && !f.drawerOpen) return OBJECTIVES[0];
+  if (!f.drawerOpen) return OBJECTIVES[1];
+  if (!f.knowsShards) return OBJECTIVES[2];
+  if (!f.chartRead) return OBJECTIVES[3];
+  if (!f.safeOpen) return OBJECTIVES[4];
+  if (!f.lampLit) return OBJECTIVES[5];
+  if (!has('shard3') && !f.lensDone) return OBJECTIVES[6];
+  if (!f.drained) return OBJECTIVES[7];
+  if (!f.cabinetOpen) return OBJECTIVES[8];
+  if (!f.hatchOpen) return OBJECTIVES[9];
+  if (!f.ringsSet) return OBJECTIVES[10];
+  if (!f.lensDone) return OBJECTIVES[11];
+  if (!f.lensFitted || !f.towerLampLit) return OBJECTIVES[12];
+  if (!S.ending) return OBJECTIVES[13];
+  return OBJECTIVES[14];
 }
 
-export function flag(name) {
-  return state.flags[name] === true;
-}
-
-export function setFlag(name, value = true) {
-  state.flags[name] = value;
-}
-
-export function hasItem(itemId) {
-  return state.inventory.includes(itemId);
-}
-
-export function giveItem(itemId) {
-  if (!hasItem(itemId)) state.inventory.push(itemId);
-}
-
-export function takeItem(itemId) {
-  state.inventory = state.inventory.filter((id) => id !== itemId);
-  if (state.selectedItem === itemId) state.selectedItem = null;
-}
-
+// ---- save / load (localStorage, best-effort) ----
+const SAVE_KEY = 'cartographers-flood-save-v7';
 export function saveGame() {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-  } catch (err) {
-    // A browser that refuses storage still plays; the night just is not kept.
-  }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* private mode */ }
 }
-
 export function loadGame() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return false;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || !parsed.flags) return false;
-    state = Object.assign(freshState(), parsed);
-    return state.started === true;
-  } catch (err) {
-    return false;
-  }
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || !data.scene) return false;
+    S = Object.assign(freshState(), data);
+    return true;
+  } catch (e) { return false; }
 }
-
 export function clearSave() {
-  try {
-    localStorage.removeItem(SAVE_KEY);
-  } catch (err) {
-    // Nothing to clear is fine.
-  }
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
 }
-
-// The objective ladder: each rung names the goal, three escalating hints,
-// and the hotspot the idle pulse should point at.
-export function currentObjective() {
-  const f = state.flags;
-  if (state.ended) return { text: "The night is saved. Dawn is coming up over the harbor.", hints: ["The night is saved."], target: null };
-  if (!f.metElian) return { text: "Master Elian is waiting by the bench. Talk to him.", hints: ["Click Master Elian at the workbench.", "He knows why the clock stopped.", "Click Elian, then choose the topic about the stopped clock."], target: "elian" };
-  if (!f.tookScrewdriver) return { text: "Find a tool. Elian's toolbox sits on the bench.", hints: ["Look at the toolbox on the workbench.", "Take the screwdriver from the toolbox.", "Click the toolbox to take the screwdriver."], target: "toolbox" };
-  if (!f.drawerOpen) return { text: "The bench drawer is stuck fast. Something in it rattles.", hints: ["The drawer is wedged shut. A flat tool could lever it.", "Use the screwdriver on the stuck drawer.", "Click the screwdriver in your satchel, then click the drawer."], target: "drawer" };
-  if (!f.trapdoorOpen) return { text: "The brass key should open the cellar trapdoor.", hints: ["The trapdoor in the floor is locked.", "Use the brass key on the trapdoor.", "Click the brass key, then click the trapdoor."], target: "trapdoor" };
-  if (!f.tookLantern || !f.tookRope) return { text: "The cellar holds spares. Take what the tower will need.", hints: ["Climb down into the cellar.", "Take the lantern and the spare rope.", "In the cellar, click the lantern and the coiled rope."], target: "cellarlantern" };
-  if (!f.crateOpen) return { text: "A nailed crate in the cellar smells of machine oil and cedar.", hints: ["The crate lid is nailed down.", "Pry the crate with the screwdriver.", "Click the screwdriver, then click the crate."], target: "crate" };
-  if (!f.lanternLit) return { text: "The lantern is empty of flame. The stove upstairs is lit.", hints: ["You need a flame for the lantern.", "Take matches from the stove, then light the lantern.", "Click the stove for matches, then use matches on the lantern."], target: "stove" };
-  if (!f.tookWire) return { text: "Something glints in the cellar's dark corner, now that you have light.", hints: ["Bring the lit lantern to the cellar's dark corner.", "Take the copper wire from the dark corner.", "In the cellar, click the dark corner to take the copper wire."], target: "darkcorner" };
-  if (!f.tookWrench || !f.tookOil) return { text: "Up in the gear room: the great gears want oil and a wrench.", hints: ["Go up the stairs to the gear room.", "Take the wrench and the oil can.", "In the gear room, click the wrench and the oil can."], target: "wrench" };
-  if (!f.boltOiled) return { text: "The bolt holding the broken cog is rusted solid.", hints: ["Rust first, force second.", "Oil the rusty bolt with the oil can.", "Click the oil can, then click the rusty bolt."], target: "bolt" };
-  if (!f.boltLoose) return { text: "The bolt is oiled. Now it wants the wrench.", hints: ["The oiled bolt should turn now.", "Use the wrench on the bolt.", "Click the wrench, then click the bolt."], target: "bolt" };
-  if (!f.cogInstalled) return { text: "The broken cog is out. The spare from the crate should fit.", hints: ["The gear train has an empty axle.", "Fit the spare cog onto the axle.", "Click the spare cog, then click the empty axle."], target: "axle" };
-  if (!f.gearsTurning) return { text: "Three wheels, three carvings: sun, moon, star. The plate remembers the order.", hints: ["Read the engraved plate, then set the three dials.", "The order is Sun, Moon, Star — turn each dial to its carving.", "Click each dial to turn it: first dial Sun, second Moon, third Star."], target: "dial0" };
-  if (!f.ropeNew) return { text: "The gears turn. Now the bell rope in the belfry is frayed through.", hints: ["Climb to the belfry and look at the bell rope.", "Replace the frayed rope with the spare rope. Copper wire can bind the splice.", "Use the spare rope on the bell. For a stronger splice, combine rope and copper wire first."], target: "bell" };
-  return { text: "Clock mended, rope renewed. The Petrel is out in the fog — choose her signal.", hints: ["Go to the belfry and touch the bell rope.", "Ring the bell, or light the harbor lantern instead.", "Click the bell rope in the belfry to make the choice."], target: "bellrope" };
+export function hasSave() {
+  try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
 }

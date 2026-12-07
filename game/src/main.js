@@ -1,309 +1,302 @@
-// main.js — boot, the render loop, walking, mouse and keyboard input,
-// scene transitions, the idle hint pulse, and the playtest anchor hook.
+// main.js — the stage manager: boots the night, walks Wren to whatever you
+// click, breathes golden markers over usable places, and keeps the weather
+// moving. Mouse and keyboard both play the whole game.
 
-import { state, resetState, loadGame, clearSave, saveGame, currentObjective, hasItem } from "./state.js";
-import { paintScene, SCENE_NAMES } from "./scenes.js";
-import { drawNoor, roundRect } from "./paint.js";
-import { visibleHotspots, hotspotAt, hotspotCenter, verbLabel } from "./hotspots.js";
-import { initDialogue, say, advanceDialogue, dialogueBusy, tickDialogue, topicsOpen, hideTopics } from "./dialogue.js";
-import { initStory, interact, chooseEnding, endingReport } from "./story.js";
-import { initUI, refreshUI, renderObjective, showChoice, showEnding, hideTitle, showTitle, showContinueButton, showHint } from "./ui.js";
-import * as sfx from "./audio.js";
+import { S, resetState, currentObjective, saveGame, loadGame, clearSave, hasSave, ITEMS } from './state.js';
+import { SCENE_PAINTERS } from './scenes.js';
+import { drawWren, FLOOR, W, H } from './paint.js';
+import { hotspotsFor, hitTest, labelFor } from './hotspots.js';
+import { interact, combineItems, dawnSequence, hooks } from './story.js';
+import { sayLines, advanceDialogue, dialogueBusy, hideDialogue } from './dialogue.js';
+import { renderInventory, renderObjective, askHint, toast, selectedItem, clearSelection, setMuteLabel } from './ui.js';
+import { sfx, wakeAudio, setMuted, isMuted } from './audio.js';
 
-const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
-const cursorLabel = document.getElementById("cursorlabel");
-const FLOOR = 440;
-const ENTRY_X = { workshop: 300, gearroom: 120, cellar: 170, belfry: 130, dock: 520 };
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const cursorLabel = document.getElementById('cursor-label');
 
-let walkTargetX = null;
-let pendingAction = null;
+let hover = null;          // hotspot under the cursor
+let focusIndex = -1;       // keyboard-focused hotspot index
+let pending = null;        // { hotspot } to use on arrival
 let walkPhase = 0;
-let hovered = null;
-let focusIndex = -1;
-let fade = 0;
-let fadeTarget = 0;
 let lastActionAt = performance.now();
-let lastClickAt = 0;
-let startTime = performance.now();
+let fade = 0;              // 0 clear .. 1 black
+let fadeTarget = 0;
+let queuedScene = null;
+let stepAt = 0;
+let startedAt = performance.now();
 
-function now() {
-  return (performance.now() - startTime) / 1000;
+const ENTRY_X = {
+  hall: { stair: 150, vault: 870, boathouse: 678, observatory: 200, default: 300 },
+  vault: { default: 170 },
+  stair: { default: 884 },
+  boathouse: { default: 170 },
+  observatory: { hall: 170, tower: 880, default: 200 },
+  tower: { default: 170 },
+  dock: { default: 240 },
+};
+const FLOOR_Y = { dock: 556 };
+
+function floorY() { return FLOOR_Y[S.scene] || FLOOR; }
+
+function refresh() {
+  renderObjective();
+  renderInventory(combineItems);
+  if (S.started) saveGame();
 }
+hooks.refresh = refresh;
+hooks.toast = toast;
+hooks.gotoScene = (scene) => {
+  if (scene === S.scene) return;
+  queuedScene = scene;
+  fadeTarget = 1;
+};
 
-function goScene(sceneId) {
-  state.scene = sceneId;
-  state.noorX = ENTRY_X[sceneId] || 300;
-  walkTargetX = null;
-  pendingAction = null;
-  hovered = null;
+function arriveScene(scene) {
+  const from = S.scene;
+  S.scene = scene;
+  const entries = ENTRY_X[scene] || { default: 300 };
+  S.x = entries[from] || entries.default;
+  S.tx = S.x;
+  S.walking = false;
+  pending = null;
+  hover = null;
+  cursorLabel.hidden = true;
+  clearSelection();
   focusIndex = -1;
-  fade = 1;
-  fadeTarget = 0;
-  lastActionAt = performance.now();
-  say([{ who: "", text: SCENE_NAMES[sceneId] + "." }]);
-  refreshUI();
-}
-
-function activateHotspot(h, instant) {
-  if (!h) return;
-  lastActionAt = performance.now();
-  const itemId = state.selectedItem;
-  state.selectedItem = null;
-  const run = () => interact(h.id, itemId);
-  if (instant || Math.abs(state.noorX - h.walkX) < 8) {
-    state.noorX = h.walkX;
-    run();
-  } else {
-    walkTargetX = h.walkX;
-    pendingAction = run;
+  refresh();
+  if (scene === 'dock' && !S.flags.dawnSeen) {
+    S.flags.dawnSeen = true;
+    setTimeout(() => { dawnSequence(); }, 600);
   }
 }
 
-function canvasPoint(event) {
+function canvasPos(ev) {
   const rect = canvas.getBoundingClientRect();
   return {
-    x: ((event.clientX - rect.left) / rect.width) * 960,
-    y: ((event.clientY - rect.top) / rect.height) * 540,
+    x: ((ev.clientX - rect.left) / rect.width) * W,
+    y: ((ev.clientY - rect.top) / rect.height) * H,
   };
 }
 
-canvas.addEventListener("mousemove", (event) => {
-  const p = canvasPoint(event);
-  hovered = state.started ? hotspotAt(state, p.x, p.y) : null;
-  if (hovered) {
-    cursorLabel.textContent = verbLabel(hovered, state);
-    cursorLabel.style.display = "block";
-    cursorLabel.style.left = Math.min(880, p.x + 16) + "px";
-    cursorLabel.style.top = Math.max(4, p.y - 34) + "px";
-    canvas.style.cursor = "pointer";
+function useHotspot(h) {
+  lastActionAt = performance.now();
+  const item = selectedItem();
+  clearSelection();
+  pending = { hotspot: h, item };
+  S.tx = h.walkX;
+  S.facing = S.tx >= S.x ? 1 : -1;
+  S.walking = Math.abs(S.tx - S.x) > 4;
+  if (!S.walking) arriveAndUse();
+}
+
+async function arriveAndUse() {
+  if (!pending) return;
+  const { hotspot, item } = pending;
+  pending = null;
+  S.walking = false;
+  await interact(S.scene, hotspot.id, item);
+  lastActionAt = performance.now();
+}
+
+canvas.addEventListener('mousemove', (ev) => {
+  const p = canvasPos(ev);
+  hover = dialogueBusy() ? null : hitTest(S.scene, p.x, p.y);
+  if (hover) {
+    const item = selectedItem();
+    cursorLabel.textContent = labelFor(hover, item, item ? ITEMS[item].name : '');
+    cursorLabel.hidden = false;
+    const rect = canvas.getBoundingClientRect();
+    cursorLabel.style.left = `${(p.x / W) * rect.width}px`;
+    cursorLabel.style.top = `${(p.y / H) * rect.height}px`;
+    canvas.style.cursor = 'pointer';
   } else {
-    cursorLabel.style.display = "none";
-    canvas.style.cursor = "default";
+    cursorLabel.hidden = true;
+    canvas.style.cursor = 'crosshair';
   }
 });
+canvas.addEventListener('mouseleave', () => { cursorLabel.hidden = true; hover = null; });
 
-canvas.addEventListener("mouseleave", () => {
-  hovered = null;
-  cursorLabel.style.display = "none";
-});
-
-canvas.addEventListener("click", (event) => {
-  if (!state.started) return;
+canvas.addEventListener('click', (ev) => {
+  wakeAudio();
+  if (!S.started) return;
+  if (dialogueBusy()) { advanceDialogue(); return; }
+  const p = canvasPos(ev);
+  const h = hitTest(S.scene, p.x, p.y);
   lastActionAt = performance.now();
-  if (dialogueBusy()) {
-    advanceDialogue();
-    return;
-  }
-  if (topicsOpen()) return;
-  const p = canvasPoint(event);
-  const h = hotspotAt(state, p.x, p.y);
-  const instant = performance.now() - lastClickAt < 320;
-  lastClickAt = performance.now();
-  sfx.playClick();
-  if (h) {
-    activateHotspot(h, instant);
-  } else if (p.y > 300) {
-    walkTargetX = Math.max(50, Math.min(910, p.x));
-    pendingAction = null;
-    state.selectedItem = null;
-    refreshUI();
-  }
+  if (h) { useHotspot(h); return; }
+  // walk to the clicked ground
+  pending = null;
+  S.tx = Math.max(40, Math.min(W - 40, p.x));
+  S.facing = S.tx >= S.x ? 1 : -1;
+  S.walking = Math.abs(S.tx - S.x) > 4;
+  S.hurry = false;
+});
+canvas.addEventListener('dblclick', () => { S.hurry = true; });
+
+document.getElementById('dialogue').addEventListener('click', () => {
+  if (dialogueBusy()) advanceDialogue();
 });
 
-document.addEventListener("keydown", (event) => {
-  if (!state.started) return;
-  lastActionAt = performance.now();
-  if (event.key === "h" || event.key === "H") {
-    showHint();
+document.addEventListener('keydown', (ev) => {
+  if (!S.started) return;
+  const key = ev.key;
+  if (dialogueBusy() && (key === 'Enter' || key === ' ')) { advanceDialogue(); ev.preventDefault(); return; }
+  if (key === 'Tab' || key === 'ArrowRight' || key === 'ArrowLeft') {
+    ev.preventDefault();
+    const list = hotspotsFor(S.scene);
+    if (list.length === 0) return;
+    const dir = key === 'ArrowLeft' ? -1 : 1;
+    focusIndex = ((focusIndex + dir) % list.length + list.length) % list.length;
+    hover = list[focusIndex];
+    const item = selectedItem();
+    cursorLabel.textContent = labelFor(hover, item, item ? ITEMS[item].name : '');
+    cursorLabel.hidden = false;
+    const rect = canvas.getBoundingClientRect();
+    cursorLabel.style.left = `${((hover.x + hover.w / 2) / W) * rect.width}px`;
+    cursorLabel.style.top = `${((hover.y + hover.h / 2) / H) * rect.height}px`;
+    lastActionAt = performance.now();
     return;
   }
-  if (event.key === "m" || event.key === "M") {
-    document.getElementById("mutebtn").click();
-    return;
-  }
-  if (event.key === "Escape") {
-    state.selectedItem = null;
-    hideTopics();
-    refreshUI();
-    return;
-  }
-  const spots = visibleHotspots(state);
-  if (event.key === "Tab") {
-    event.preventDefault();
-    focusIndex = (focusIndex + 1) % spots.length;
-    hovered = spots[focusIndex];
-    return;
-  }
-  if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-    focusIndex = (focusIndex + 1) % spots.length;
-    hovered = spots[focusIndex];
-    return;
-  }
-  if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-    focusIndex = (focusIndex - 1 + spots.length) % spots.length;
-    hovered = spots[focusIndex];
-    return;
-  }
-  if (event.key === "Enter" || event.key === " ") {
-    if (dialogueBusy()) {
-      advanceDialogue();
-      return;
-    }
-    if (focusIndex >= 0 && spots[focusIndex]) activateHotspot(spots[focusIndex], false);
-  }
+  if (key === 'Enter' && hover) { useHotspot(hover); return; }
+  if (key === 'h' || key === 'H') { if (!dialogueBusy()) askHint(); return; }
+  if (key === 'm' || key === 'M') { toggleMute(); return; }
+  if (key === 'Escape') { clearSelection(); }
 });
 
-function startGame(fresh) {
+function toggleMute() {
+  setMuted(!isMuted());
+  S.muted = isMuted();
+  setMuteLabel(S.muted);
+  refresh();
+}
+
+document.getElementById('btn-hint').addEventListener('click', () => { if (S.started && !dialogueBusy()) askHint(); });
+document.getElementById('btn-mute').addEventListener('click', toggleMute);
+document.getElementById('btn-stars').addEventListener('click', () => {
+  if (S.started) toast('The archive hides five brass stars, one per room, for apprentices who look twice.');
+});
+document.getElementById('btn-save').addEventListener('click', () => {
+  clearSave();
+  resetState();
+  document.getElementById('panel-ending').hidden = true;
+  document.getElementById('panel-title').hidden = false;
+  document.getElementById('btn-continue').hidden = true;
+  hideDialogue();
+  refresh();
+});
+document.getElementById('btn-again').addEventListener('click', () => {
+  document.getElementById('btn-save').click();
+});
+
+async function beginNight(fresh) {
+  wakeAudio();
+  if (fresh) { resetState(); clearSave(); }
+  S.started = true;
+  document.getElementById('panel-title').hidden = true;
+  arriveScene(S.scene || 'hall');
+  refresh();
   if (fresh) {
-    resetState();
-    clearSave();
-  }
-  state.started = true;
-  hideTitle();
-  sfx.startRain();
-  lastActionAt = performance.now();
-  if (fresh) {
-    say([
-      { who: "", text: "11:47 PM. The harbor clock has stopped, the storm is rising, and the mail ship Petrel is out in the fog." },
-      { who: "Noor", text: "Master Elian is at the bench. He'll know what broke — he always does." },
+    await sayLines([
+      ['WREN', 'The harbor clock says 11:47, the archive is flooding, and the tower lens is in three pieces. A normal night, then.'],
+      ['ODESSA', 'Wren! There you are. The Moth is out in that fog and the tower is blind. Come here — quickly, before the water takes the chart shelves.'],
+      ['WREN', 'First: the copper key, on the map table where it always is. Then Odessa, and where the shards fell.'],
     ]);
   }
-  refreshUI();
+  lastActionAt = performance.now();
 }
 
-initDialogue();
-initStory({
-  goScene,
-  openChoice: () => {
-    say([{ who: "Noor", text: "Gears turning, rope renewed. The Petrel is listening. How should she find us?" }], () => showChoice());
-  },
-  finishEnding: () => showEnding(endingReport()),
-  refresh: refreshUI,
-});
-initUI({
-  onStart: () => startGame(true),
-  onContinue: () => {
-    if (loadGame()) startGame(false);
-  },
-  onRestart: () => {
-    resetState();
-    clearSave();
-    showTitle();
-    showContinueButton(false);
-    refreshUI();
-  },
-  onChoose: (kind) => chooseEnding(kind),
+document.getElementById('btn-start').addEventListener('click', () => beginNight(true));
+const continueBtn = document.getElementById('btn-continue');
+if (hasSave()) continueBtn.hidden = false;
+continueBtn.addEventListener('click', () => {
+  if (loadGame()) { setMuted(!!S.muted); setMuteLabel(!!S.muted); beginNight(false); }
 });
 
-showContinueButton(loadGame());
-if (state.started) {
-  // A saved night was loaded for the Continue button; keep the title up.
-  state.started = false;
-}
-renderObjective();
-
+// ---------------- render loop ----------------
 let lastFrame = performance.now();
-function frame() {
-  const tNow = performance.now();
-  const dt = Math.min(0.05, (tNow - lastFrame) / 1000);
-  lastFrame = tNow;
-  const t = now();
-  tickDialogue(dt);
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const t = (now - startedAt) / 1000;
 
-  // Walking
-  if (walkTargetX !== null) {
-    const dx = walkTargetX - state.noorX;
-    const step = 300 * dt;
-    if (Math.abs(dx) <= step) {
-      state.noorX = walkTargetX;
-      walkTargetX = null;
-      walkPhase = 0;
-      if (pendingAction) {
-        const run = pendingAction;
-        pendingAction = null;
-        run();
-      }
+  // walking
+  if (S.walking) {
+    const speed = S.hurry ? 540 : 270;
+    const dx = S.tx - S.x;
+    const step = Math.sign(dx) * speed * dt;
+    if (Math.abs(step) >= Math.abs(dx)) {
+      S.x = S.tx;
+      arriveAndUse();
     } else {
-      state.noorX += Math.sign(dx) * step;
-      state.facing = Math.sign(dx);
+      S.x += step;
       walkPhase += dt;
+      if (now - stepAt > 260) { stepAt = now; sfx.step(); }
     }
+  } else {
+    walkPhase = 0;
   }
 
-  paintScene(ctx, state.scene, t, state);
-
-  // Usable-place markers: a small gold dot breathes at the corner of
-  // every live hotspot, so what can be touched reads at a glance.
-  if (state.started && !state.ended) {
-    ctx.save();
-    for (const h of visibleHotspots(state)) {
-      const pulse = 0.55 + Math.sin(t * 2.4 + h.x * 0.01) * 0.2;
-      ctx.globalAlpha = pulse;
-      ctx.fillStyle = "#ffd76a";
-      ctx.beginPath();
-      ctx.arc(h.x + h.w - 7, h.y + 7, 3.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = pulse * 0.5;
-      ctx.strokeStyle = "#ffd76a";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(h.x + h.w - 7, h.y + 7, 6, 0, Math.PI * 2);
-      ctx.stroke();
+  // scene fade
+  if (fade !== fadeTarget) {
+    fade += Math.sign(fadeTarget - fade) * dt * 3.2;
+    if (fadeTarget === 1 && fade >= 1) {
+      fade = 1;
+      if (queuedScene) { arriveScene(queuedScene); queuedScene = null; }
+      fadeTarget = 0;
     }
-    ctx.restore();
+    if (fadeTarget === 0 && fade <= 0) fade = 0;
   }
 
-  // Hover highlight: a warm outline and corner ticks on the live hotspot.
-  const focusSpot = hovered && hovered.scene === state.scene ? hovered : null;
-  if (focusSpot && state.started) {
-    ctx.save();
-    ctx.strokeStyle = "rgba(255, 215, 106, 0.9)";
-    ctx.lineWidth = 2;
-    roundRect(ctx, focusSpot.x, focusSpot.y, focusSpot.w, focusSpot.h, 8);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(255, 215, 106, 0.08)";
-    ctx.fill();
-    ctx.restore();
-  }
+  // paint
+  const painter = SCENE_PAINTERS[S.scene] || SCENE_PAINTERS.hall;
+  painter(ctx, t);
+  const holdingLamp = !!S.flags.lampLit && ['boathouse', 'stair', 'vault'].includes(S.scene);
+  drawWren(ctx, S.x, floorY(), S.facing, S.walking ? walkPhase : 0, holdingLamp, t);
 
-  // Idle pulse: after 45 quiet seconds, breathe around the next goal.
-  if (state.started && !state.ended && performance.now() - lastActionAt > 45000 && !dialogueBusy()) {
-    const targetId = currentObjective().target;
-    const target = visibleHotspots(state).find((h) => h.id === targetId);
-    if (target) {
-      const pulse = 0.5 + Math.sin(t * 3) * 0.3;
+  // hotspot markers: small golden breaths over usable places
+  if (S.started && !dialogueBusy()) {
+    const obj = currentObjective();
+    const idleFor = now - lastActionAt;
+    for (const h of hotspotsFor(S.scene)) {
+      const cx = h.x + h.w / 2, cy = h.y + Math.min(h.h / 2, 26);
+      const isPulse = obj.pulse && obj.pulse[0] === S.scene && obj.pulse[1] === h.id;
+      const urgent = isPulse && idleFor > 45000;
+      const r = urgent ? 9 + Math.sin(t * 5) * 3.5 : 4.6 + Math.sin(t * 2.6 + cx * 0.05) * 1.1;
       ctx.save();
-      ctx.strokeStyle = "rgba(255, 233, 168," + pulse + ")";
-      ctx.lineWidth = 2.5;
-      roundRect(ctx, target.x - 4, target.y - 4, target.w + 8, target.h + 8, 10);
-      ctx.stroke();
+      ctx.globalAlpha = urgent ? 0.95 : 0.75;
+      ctx.fillStyle = '#f0d9a0';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(240,217,160,0.55)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 4.5, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
+      if (hover && hover.id === h.id) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(240,217,160,0.9)'; ctx.lineWidth = 2.4;
+        ctx.strokeRect(h.x, h.y, h.w, h.h);
+        ctx.restore();
+      }
     }
   }
 
-  const carriesLantern = state.flags.lanternLit && hasItem("lantern");
-  drawNoor(ctx, state.noorX, FLOOR, state.facing, walkPhase, carriesLantern);
-
-  if (fade > 0.01) {
-    ctx.fillStyle = "rgba(5,6,12," + fade + ")";
-    ctx.fillRect(0, 0, 960, 540);
-    fade += (fadeTarget - fade) * Math.min(1, dt * 5);
+  if (fade > 0) {
+    ctx.fillStyle = `rgba(5,8,13,${fade})`;
+    ctx.fillRect(0, 0, W, H);
   }
-
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+refresh();
 
-// Playtest anchor: lets the maker's screenshot script aim real clicks at
-// real hotspots. It exposes positions only; every action still goes
-// through the same click path a player uses.
-window.__clockwork = {
-  state: () => state,
-  hotspotCenter: (id) => {
-    const h = visibleHotspots(state).find((s) => s.id === id);
-    return h ? hotspotCenter(h) : null;
-  },
+// Hooks for the maker's automated playtest (real clicks still drive the game).
+window.__game = {
+  state: () => S,
+  objective: () => currentObjective().id,
   dialogueBusy: () => dialogueBusy(),
-  topicsOpen: () => topicsOpen(),
+  hotspotCenter: (id) => {
+    const h = hotspotsFor(S.scene).find((x) => x.id === id);
+    return h ? { x: h.x + h.w / 2, y: h.y + h.h / 2 } : null;
+  },
+  inventory: () => [...S.inventory],
+  scene: () => S.scene,
 };

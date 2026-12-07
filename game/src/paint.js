@@ -1,7 +1,23 @@
-// paint.js — shared canvas painting: Noor, Elian and Pico, warm glows,
-// storm rain, lightning light and the vignette every scene wears.
+// paint.js — the hand that draws people: Wren with her satchel and lantern,
+// Odessa at her charts, Miso the cat, the crow, and the weather that moves
+// through every scene (rain, fog, lamplight, dawn).
 
-export function roundRect(ctx, x, y, w, h, r) {
+export const W = 1024;
+export const H = 640;
+export const FLOOR = 566;
+
+export function glow(ctx, x, y, r, color, alpha = 0.5) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.restore();
+}
+
+export function roundedRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -11,360 +27,241 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export function glow(ctx, x, y, radius, color, alpha) {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-  g.addColorStop(0, color);
-  g.addColorStop(1, "rgba(0,0,0,0)");
+// Wren: hooded apprentice, readable by silhouette — cloak, satchel, lantern arm.
+export function drawWren(ctx, x, y, facing, walkPhase, holdingLamp, t) {
+  const bob = walkPhase ? Math.sin(walkPhase * 14) * 2.2 : Math.sin(t * 1.6) * 0.8;
+  const legSwing = walkPhase ? Math.sin(walkPhase * 14) * 7 : 0;
   ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = g;
-  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  ctx.translate(x, y + bob);
+  ctx.scale(facing, 1);
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(0, 2, 20, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // legs
+  ctx.strokeStyle = '#2c3444'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-3, -34); ctx.lineTo(-3 + legSwing, -2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(4, -34); ctx.lineTo(4 - legSwing, -2); ctx.stroke();
+  // cloak
+  const cloak = ctx.createLinearGradient(0, -96, 0, -30);
+  cloak.addColorStop(0, '#4a6b8a'); cloak.addColorStop(1, '#2e4a66');
+  ctx.fillStyle = cloak;
+  ctx.beginPath();
+  ctx.moveTo(-13, -30); ctx.quadraticCurveTo(-17, -70, -9, -92);
+  ctx.quadraticCurveTo(0, -100, 9, -92);
+  ctx.quadraticCurveTo(17, -70, 13, -30);
+  ctx.quadraticCurveTo(0, -24, -13, -30);
+  ctx.fill();
+  // scarf
+  ctx.fillStyle = '#c9a45c';
+  ctx.beginPath(); ctx.ellipse(1, -88, 9, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(6, -88, 5, 14 + Math.sin(t * 3) * 1.5);
+  // head + hood
+  ctx.fillStyle = '#e8c39a';
+  ctx.beginPath(); ctx.arc(2, -97, 8.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3a5a7c';
+  ctx.beginPath(); ctx.arc(0, -100, 10.5, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+  ctx.fillRect(-10.5, -101, 4, 12);
+  // hair tuft
+  ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(6, -104); ctx.quadraticCurveTo(11, -100, 10, -94); ctx.stroke();
+  // satchel
+  ctx.fillStyle = '#7a5a34';
+  roundedRect(ctx, -19, -58, 13, 15, 3); ctx.fill();
+  ctx.fillStyle = '#96703f'; ctx.fillRect(-19, -58, 13, 5);
+  // arm: lantern or swinging
+  ctx.strokeStyle = '#3a5a7c'; ctx.lineWidth = 5.5;
+  if (holdingLamp) {
+    ctx.beginPath(); ctx.moveTo(9, -80); ctx.lineTo(20, -62); ctx.stroke();
+    const lx = 23, ly = -52 + Math.sin(t * 2.2) * 1.2;
+    ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(20, -62); ctx.lineTo(lx, ly - 8); ctx.stroke();
+    ctx.fillStyle = '#2c2c34'; roundedRect(ctx, lx - 6, ly - 8, 12, 16, 3); ctx.fill();
+    ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.arc(lx, ly, 3.6, 0, Math.PI * 2); ctx.fill();
+  } else {
+    const swing = walkPhase ? Math.sin(walkPhase * 14) * 5 : Math.sin(t * 1.6) * 1.5;
+    ctx.beginPath(); ctx.moveTo(9, -80); ctx.lineTo(14 + swing, -58); ctx.stroke();
+  }
+  ctx.restore();
+  if (holdingLamp) glow(ctx, x + facing * 23, y - 52, 130, 'rgba(255,205,110,0.55)', 0.55);
+}
+
+// Odessa: tall, silver braid, shawl; idle sway, arms folded or pointing.
+export function drawOdessa(ctx, x, y, t, pointing) {
+  const sway = Math.sin(t * 0.9) * 1.2;
+  ctx.save();
+  ctx.translate(x + sway, y);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(0, 2, 22, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // long skirt
+  const skirt = ctx.createLinearGradient(0, -110, 0, 0);
+  skirt.addColorStop(0, '#5d4a6e'); skirt.addColorStop(1, '#3d2f4c');
+  ctx.fillStyle = skirt;
+  ctx.beginPath();
+  ctx.moveTo(-16, 0); ctx.quadraticCurveTo(-13, -60, -8, -96);
+  ctx.lineTo(8, -96); ctx.quadraticCurveTo(13, -60, 16, 0);
+  ctx.quadraticCurveTo(0, 4, -16, 0); ctx.fill();
+  // shawl
+  ctx.fillStyle = '#8a6d9e';
+  ctx.beginPath();
+  ctx.moveTo(-14, -92); ctx.quadraticCurveTo(0, -104, 14, -92);
+  ctx.quadraticCurveTo(10, -74, 0, -72); ctx.quadraticCurveTo(-10, -74, -14, -92);
+  ctx.fill();
+  // head
+  ctx.fillStyle = '#e8c39a';
+  ctx.beginPath(); ctx.arc(0, -108, 9, 0, Math.PI * 2); ctx.fill();
+  // silver braid
+  ctx.strokeStyle = '#d8d8e2'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-6, -114);
+  ctx.quadraticCurveTo(-13, -96, -11, -78 + Math.sin(t * 1.3) * 1.5); ctx.stroke();
+  ctx.fillStyle = '#d8d8e2';
+  ctx.beginPath(); ctx.arc(0, -113, 9.5, Math.PI, Math.PI * 2); ctx.fill();
+  // arms
+  ctx.strokeStyle = '#4a3a5e'; ctx.lineWidth = 5.5;
+  if (pointing) {
+    ctx.beginPath(); ctx.moveTo(10, -92); ctx.lineTo(26, -100); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.moveTo(-10, -90); ctx.lineTo(4, -78); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(10, -90); ctx.lineTo(-4, -76); ctx.stroke();
+  }
   ctx.restore();
 }
 
-export function drawNoor(ctx, x, feetY, facing, walkPhase, carriesLantern) {
-  const bob = walkPhase > 0 ? Math.abs(Math.sin(walkPhase * 9)) * 3 : Math.sin(walkPhase) * 0.6;
-  const y = feetY - bob;
+// Miso: small round cat, tail that thinks for itself.
+export function drawCat(ctx, x, y, t, happy) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(facing, 1);
-  // Soft shadow
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(0, 1, 16, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c47b3a';
+  ctx.beginPath(); ctx.ellipse(0, -9, 15, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(11, -16, 7.5, 0, Math.PI * 2); ctx.fill();
+  // ears
   ctx.beginPath();
-  ctx.ellipse(0, 2, 26, 6, 0, 0, Math.PI * 2);
+  ctx.moveTo(6, -21); ctx.lineTo(7, -27); ctx.lineTo(10, -22);
+  ctx.moveTo(13, -22); ctx.lineTo(16, -27); ctx.lineTo(17, -21);
   ctx.fill();
-  const legSwing = walkPhase > 0 ? Math.sin(walkPhase * 9) * 9 : 0;
-  // Boots and legs
-  ctx.fillStyle = "#2b2118";
-  ctx.fillRect(-9 + legSwing * 0.4, -26, 8, 24);
-  ctx.fillRect(3 - legSwing * 0.4, -26, 8, 24);
-  // Teal coat with a warm lining edge
-  const coat = ctx.createLinearGradient(0, -96, 0, -20);
-  coat.addColorStop(0, "#2e6f73");
-  coat.addColorStop(1, "#1d4a4e");
-  ctx.fillStyle = coat;
-  ctx.beginPath();
-  ctx.moveTo(-14, -92);
-  ctx.lineTo(14, -92);
-  ctx.lineTo(19, -24);
-  ctx.lineTo(-19, -24);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "#d9a441";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -92);
-  ctx.lineTo(0, -26);
-  ctx.stroke();
-  // Scarf
-  ctx.fillStyle = "#c4553b";
-  roundRect(ctx, -11, -96, 22, 9, 4);
-  ctx.fill();
-  ctx.fillRect(6, -88, 6, 16);
-  // Head and hood: hood behind, face forward
-  ctx.fillStyle = "#26555a";
-  ctx.beginPath();
-  ctx.arc(-2, -108, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#e8b98a";
-  ctx.beginPath();
-  ctx.arc(3, -105, 10, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#5a3a22";
-  ctx.beginPath();
-  ctx.arc(3, -112, 9, Math.PI * 1.05, Math.PI * 1.95);
-  ctx.fill();
-  ctx.fillStyle = "#1c1c22";
-  ctx.beginPath();
-  ctx.arc(7, -104, 1.8, 0, Math.PI * 2);
-  ctx.fill();
-  // Arm, holding the lantern when she carries it lit
-  ctx.strokeStyle = "#26555a";
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(10, -84);
-  ctx.lineTo(24, -62);
-  ctx.stroke();
-  if (carriesLantern) {
-    ctx.strokeStyle = "#3a2c18";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(24, -62);
-    ctx.lineTo(27, -54);
-    ctx.stroke();
-    ctx.fillStyle = "#2c2416";
-    roundRect(ctx, 19, -54, 16, 20, 3);
-    ctx.fill();
-    ctx.fillStyle = "#ffd76a";
-    roundRect(ctx, 22, -50, 10, 12, 2);
-    ctx.fill();
-  }
-  ctx.restore();
-  if (carriesLantern) glow(ctx, x + facing * 27, y - 44, 120, "rgba(255, 205, 90, 0.55)", 0.5);
-}
-
-export function drawElian(ctx, x, seatY, t, standing = false) {
-  const sway = Math.sin(t * 0.7) * 1.2;
-  ctx.save();
-  ctx.translate(x, seatY);
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 30, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  if (!standing) {
-    // Stool and seated legs
-    ctx.fillStyle = "#4a3421";
-    ctx.fillRect(-16, -34, 32, 8);
-    ctx.fillRect(-13, -26, 6, 26);
-    ctx.fillRect(8, -26, 6, 26);
-    ctx.fillStyle = "#33261a";
-    ctx.fillRect(-14, -40, 26, 12);
-    ctx.fillRect(-2, -30, 10, 26);
+  // stripes
+  ctx.strokeStyle = '#9a5c28'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-6, -17); ctx.lineTo(-5, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(1, -11); ctx.stroke();
+  // tail
+  ctx.strokeStyle = '#c47b3a'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  const wag = Math.sin(t * (happy ? 6 : 2)) * (happy ? 5 : 2.5);
+  ctx.beginPath(); ctx.moveTo(-14, -10);
+  ctx.quadraticCurveTo(-22, -16, -20 + wag, -26); ctx.stroke();
+  // eyes
+  ctx.fillStyle = '#20242e';
+  if (happy) {
+    ctx.fillRect(9, -17, 3, 1.6); ctx.fillRect(14, -17, 3, 1.6);
   } else {
-    ctx.fillStyle = "#33261a";
-    ctx.fillRect(-11, -44, 9, 42);
-    ctx.fillRect(4, -44, 9, 42);
+    ctx.beginPath(); ctx.arc(10.5, -16, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(15.5, -16, 1.3, 0, Math.PI * 2); ctx.fill();
   }
-  const topY = standing ? -118 : -104;
-  // Brown cardigan
-  const card = ctx.createLinearGradient(0, topY, 0, -30);
-  card.addColorStop(0, "#6d4c2f");
-  card.addColorStop(1, "#4c3420");
-  ctx.fillStyle = card;
-  ctx.beginPath();
-  ctx.moveTo(-16, topY + 14);
-  ctx.lineTo(16, topY + 14);
-  ctx.lineTo(19, -34);
-  ctx.lineTo(-19, -34);
-  ctx.closePath();
-  ctx.fill();
-  // Head, white beard, spectacles
-  ctx.fillStyle = "#e3b184";
-  ctx.beginPath();
-  ctx.arc(sway, topY, 12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#e9e4d8";
-  ctx.beginPath();
-  ctx.arc(sway, topY - 6, 12, Math.PI * 1.08, Math.PI * 1.92);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-9 + sway, topY + 3);
-  ctx.quadraticCurveTo(sway, topY + 22, 9 + sway, topY + 3);
-  ctx.quadraticCurveTo(sway, topY + 9, -9 + sway, topY + 3);
-  ctx.fill();
-  ctx.strokeStyle = "#22242c";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.arc(-5 + sway, topY - 1, 4.4, 0, Math.PI * 2);
-  ctx.arc(6 + sway, topY - 1, 4.4, 0, Math.PI * 2);
-  ctx.moveTo(-0.6 + sway, topY - 1);
-  ctx.lineTo(1.6 + sway, topY - 1);
-  ctx.stroke();
-  // Arm resting toward the bench
-  ctx.strokeStyle = "#5a3f26";
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-12, topY + 22);
-  ctx.lineTo(-26, topY + 42);
-  ctx.stroke();
   ctx.restore();
 }
 
-export function drawPico(ctx, x, feetY, t) {
-  const tail = Math.sin(t * 2.2) * 6;
+// The crow on the observatory rail.
+export function drawCrow(ctx, x, y, t, hasKey) {
   ctx.save();
-  ctx.translate(x, feetY);
-  ctx.fillStyle = "rgba(0,0,0,0.3)";
-  ctx.beginPath();
-  ctx.ellipse(0, 1, 20, 4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Body
-  ctx.fillStyle = "#d97f36";
-  ctx.beginPath();
-  ctx.ellipse(0, -12, 20, 11, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#b95f22";
-  ctx.fillRect(-14, -22, 4, 8);
-  ctx.fillRect(-4, -24, 4, 9);
-  ctx.fillRect(6, -22, 4, 8);
-  // Head and ears
-  ctx.fillStyle = "#e08c42";
-  ctx.beginPath();
-  ctx.arc(18, -18, 9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(11, -24);
-  ctx.lineTo(13, -31);
-  ctx.lineTo(17, -25);
-  ctx.moveTo(20, -25);
-  ctx.lineTo(24, -31);
-  ctx.lineTo(26, -23);
-  ctx.fill();
-  ctx.fillStyle = "#1c1c22";
-  ctx.beginPath();
-  ctx.arc(21, -18, 1.6, 0, Math.PI * 2);
-  ctx.fill();
-  // Tail
-  ctx.strokeStyle = "#d97f36";
-  ctx.lineWidth = 5;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-18, -14);
-  ctx.quadraticCurveTo(-30, -20 + tail, -27, -34 + tail);
-  ctx.stroke();
+  ctx.translate(x, y + Math.sin(t * 2.4) * 0.8);
+  ctx.fillStyle = '#1c2029';
+  ctx.beginPath(); ctx.ellipse(0, -8, 13, 8, -0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(10, -14, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3a3f4c';
+  ctx.beginPath(); ctx.moveTo(15, -14); ctx.lineTo(23, -12); ctx.lineTo(15, -10); ctx.fill();
+  ctx.fillStyle = '#1c2029';
+  ctx.beginPath(); ctx.moveTo(-11, -8); ctx.lineTo(-24, -3); ctx.lineTo(-12, -2); ctx.fill();
+  ctx.fillStyle = '#e8e2d2';
+  ctx.beginPath(); ctx.arc(11.5, -15, 1.4, 0, Math.PI * 2); ctx.fill();
+  if (hasKey) {
+    ctx.strokeStyle = '#c9a45c'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(20, -8, 3, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(20, -5); ctx.lineTo(20, 1); ctx.stroke();
+  }
   ctx.restore();
 }
 
-export function rainOverlay(ctx, t, intensity = 1) {
+// Chart marks: 0 Whale, 1 Gull, 2 Anchor — drawn, never typed.
+export function drawMark(ctx, mark, x, y, s, color) {
   ctx.save();
-  ctx.strokeStyle = "rgba(170, 195, 230, 0.4)";
-  ctx.lineWidth = 1.2;
+  ctx.translate(x, y); ctx.scale(s, s);
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  if (mark === 0) { // whale
+    ctx.beginPath();
+    ctx.moveTo(-11, 2); ctx.quadraticCurveTo(-4, -6, 6, -4);
+    ctx.quadraticCurveTo(12, -2, 11, 3); ctx.quadraticCurveTo(4, 7, -5, 6);
+    ctx.quadraticCurveTo(-10, 5, -11, 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-11, 1); ctx.lineTo(-16, -4); ctx.lineTo(-15, 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#16202e';
+    ctx.beginPath(); ctx.arc(6, 0, 1.3, 0, Math.PI * 2); ctx.fill();
+  } else if (mark === 1) { // gull
+    ctx.beginPath();
+    ctx.moveTo(-13, 0); ctx.quadraticCurveTo(-6, -7, 0, -1);
+    ctx.quadraticCurveTo(6, -7, 13, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-2, 4); ctx.quadraticCurveTo(2, 6, 6, 3); ctx.stroke();
+  } else { // anchor
+    ctx.beginPath(); ctx.arc(0, -7, 2.6, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-5, -1); ctx.lineTo(5, -1); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-9, 3); ctx.quadraticCurveTo(-9, 10, 0, 10);
+    ctx.quadraticCurveTo(9, 10, 9, 3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9, 3); ctx.lineTo(-11, 7); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(9, 3); ctx.lineTo(11, 7); ctx.lineTo(6, 6); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawStar(ctx, x, y, r, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
   ctx.beginPath();
-  const count = Math.floor(90 * intensity);
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// Weather: rain streaks with parallax drift, fog bands, lightning flash.
+export function drawRain(ctx, t, intensity = 1) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(180,200,230,0.5)';
+  ctx.lineWidth = 1.4;
+  const n = Math.floor(90 * intensity);
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
     const seed = i * 137.5;
-    const x = (seed * 7.3 + t * 260) % 1000 - 20;
-    const y = (seed * 3.1 + t * 520) % 560 - 10;
-    ctx.moveTo(x, y);
-    ctx.lineTo(x - 4, y + 14);
+    const x = ((seed * 7.3 + t * 260) % (W + 80)) - 40;
+    const y = ((seed * 3.1 + t * 620) % (H + 40)) - 20;
+    ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 14);
   }
   ctx.stroke();
   ctx.restore();
 }
 
-export function lightningFlash(ctx, t) {
-  // Brief double-flash roughly every eleven seconds.
-  const cycle = t % 11;
-  const on = (cycle > 3 && cycle < 3.12) || (cycle > 3.3 && cycle < 3.42);
-  if (!on) return false;
+export function drawFog(ctx, t, alpha = 0.16) {
   ctx.save();
-  ctx.fillStyle = "rgba(200, 215, 255, 0.20)";
-  ctx.fillRect(0, 0, 960, 540);
-  ctx.restore();
-  return true;
-}
-
-export function vignette(ctx) {
-  const g = ctx.createRadialGradient(480, 270, 240, 480, 270, 620);
-  g.addColorStop(0, "rgba(0,0,0,0)");
-  g.addColorStop(1, "rgba(0,0,0,0.42)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 960, 540);
-}
-
-export function woodWall(ctx, base = "#4b3620", dark = "#3a2917") {
-  const g = ctx.createLinearGradient(0, 0, 0, 540);
-  g.addColorStop(0, base);
-  g.addColorStop(1, dark);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 960, 540);
-  ctx.strokeStyle = "rgba(0,0,0,0.25)";
-  ctx.lineWidth = 2;
-  for (let x = 40; x < 960; x += 80) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 440);
-    ctx.stroke();
+  for (let band = 0; band < 3; band++) {
+    const y = 380 + band * 70 + Math.sin(t * 0.4 + band) * 6;
+    const xoff = Math.sin(t * 0.22 + band * 2) * 60;
+    const g = ctx.createLinearGradient(0, y - 40, 0, y + 40);
+    g.addColorStop(0, 'rgba(200,214,235,0)');
+    g.addColorStop(0.5, `rgba(200,214,235,${alpha})`);
+    g.addColorStop(1, 'rgba(200,214,235,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-80 + xoff, y - 40, W + 160, 80);
   }
-  // Floor boards
-  ctx.fillStyle = "#2e2013";
-  ctx.fillRect(0, 440, 960, 100);
-  ctx.strokeStyle = "rgba(0,0,0,0.4)";
-  for (let y = 458; y < 540; y += 22) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(960, y);
-    ctx.stroke();
-  }
-}
-
-export function stoneWall(ctx) {
-  const g = ctx.createLinearGradient(0, 0, 0, 540);
-  g.addColorStop(0, "#3d4457");
-  g.addColorStop(1, "#262c3d");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 960, 540);
-  ctx.strokeStyle = "rgba(0,0,0,0.35)";
-  ctx.lineWidth = 2;
-  for (let row = 0; row < 8; row++) {
-    const y = row * 56;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(960, y);
-    ctx.stroke();
-    const off = row % 2 ? 60 : 0;
-    for (let x = off; x < 960; x += 120) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, y + 56);
-      ctx.stroke();
-    }
-  }
-  ctx.fillStyle = "#1d2231";
-  ctx.fillRect(0, 440, 960, 100);
-}
-
-export function drawGear(ctx, cx, cy, r, teeth, angle, color, hubColor) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(angle);
-  ctx.fillStyle = color;
-  for (let i = 0; i < teeth; i++) {
-    ctx.save();
-    ctx.rotate((i / teeth) * Math.PI * 2);
-    ctx.fillRect(-r * 0.09, -r * 1.14, r * 0.18, r * 0.24);
-    ctx.restore();
-  }
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(0,0,0,0.28)";
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = color;
-  for (let i = 0; i < 5; i++) {
-    ctx.save();
-    ctx.rotate((i / 5) * Math.PI * 2);
-    ctx.fillRect(-r * 0.07, -r * 0.6, r * 0.14, r * 0.6);
-    ctx.restore();
-  }
-  ctx.fillStyle = hubColor;
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
-  ctx.fill();
   ctx.restore();
 }
 
-export function drawBell(ctx, cx, topY, scale = 1, swing = 0) {
-  ctx.save();
-  ctx.translate(cx, topY);
-  ctx.rotate(swing);
-  ctx.scale(scale, scale);
-  const g = ctx.createLinearGradient(-60, 0, 60, 0);
-  g.addColorStop(0, "#8a6a2f");
-  g.addColorStop(0.45, "#e3bc63");
-  g.addColorStop(1, "#7a5c28");
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.moveTo(-13, 0);
-  ctx.lineTo(13, 0);
-  ctx.quadraticCurveTo(20, 26, 30, 52);
-  ctx.quadraticCurveTo(52, 84, 64, 104);
-  ctx.lineTo(-64, 104);
-  ctx.quadraticCurveTo(-52, 84, -30, 52);
-  ctx.quadraticCurveTo(-20, 26, -13, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "#6d5222";
-  ctx.fillRect(-66, 104, 132, 10);
-  ctx.fillStyle = "#3d2f14";
-  ctx.beginPath();
-  ctx.arc(0, 122, 9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,240,190,0.5)";
-  ctx.fillRect(-30, 30, 10, 60);
-  ctx.restore();
+export function lightningAt(t) {
+  const cycle = t % 17;
+  if (cycle < 0.12) return 0.5;
+  if (cycle > 0.2 && cycle < 0.3) return 0.3;
+  return 0;
 }

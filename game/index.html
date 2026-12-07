@@ -1,55 +1,67 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Clockmaker's Last Hour</title>
-<link rel="stylesheet" href="./style.css">
+<title>The Cartographer's Flood</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="stage">
+<div id="app">
   <header id="topbar">
-    <div id="gametitle">The Clockmaker's Last Hour</div>
-    <div id="objective" role="status">The harbor clock has stopped at 11:47.</div>
-    <div id="topbuttons">
-      <button id="hintbtn" type="button">Hint</button>
-      <button id="mutebtn" type="button">Sound: on</button>
-      <button id="restartbtn" type="button">Restart</button>
+    <div id="objective" title="What to do next">…</div>
+    <div id="topbtns">
+      <button id="btn-hint" type="button">Hint</button>
+      <button id="btn-stars" type="button" title="Brass stars found">★ 0/5</button>
+      <button id="btn-mute" type="button" title="Sound on/off">Sound: on</button>
+      <button id="btn-save" type="button" title="Start over">Restart</button>
     </div>
   </header>
-  <div id="canvaswrap">
-    <canvas id="game" width="960" height="540" aria-label="The Clockmaker's Last Hour: a point and click adventure. Click hotspots to walk and interact; click an inventory item, then a hotspot, to use it."></canvas>
-    <div id="cursorlabel" aria-hidden="true"></div>
-    <div id="choicepanel" hidden>
-      <div id="choicetitle">How should the Petrel find the harbor?</div>
-      <button id="choicebell" type="button">Ring the great bell</button>
-      <button id="choicelight" type="button">Light the harbor lantern instead</button>
+  <div id="stage">
+    <canvas id="game" width="1024" height="640"></canvas>
+    <div id="cursor-label" hidden></div>
+    <div id="toast" hidden></div>
+    <div id="panel-title" class="panel">
+      <h1>The Cartographer's Flood</h1>
+      <p class="tag">A storm, a drowned archive, and a ferry feeling her way through the fog.</p>
+      <p>You are <b>Wren</b>, apprentice cartographer. The signal tower's lens lies in three
+      pieces somewhere in the flooded archive, and the dawn ferry <i>Moth</i> needs its light
+      before first light. Find the shards, mend the lens, and choose how she comes home.</p>
+      <p class="how">Click a glowing place to walk there and touch it. Click an item, then a
+      place, to use it; click two items together to combine them. Double-click to hurry.
+      Keys: Tab / arrows + Enter, H for a hint, M to mute.</p>
+      <div class="panel-btns">
+        <button id="btn-start" type="button">Begin the night</button>
+        <button id="btn-continue" type="button" hidden>Continue</button>
+      </div>
     </div>
-    <div id="titlepanel">
-      <div id="titlename">The Clockmaker's Last Hour</div>
-      <p id="titletext">A storm, a stopped clock, and a mail ship feeling her way through the fog. You are Noor, the clockmaker's apprentice. Mend the clock and give the Petrel a way home before midnight.</p>
-      <button id="startbtn" type="button">Begin the night</button>
-      <button id="continuebtn" type="button" hidden>Continue</button>
-      <p id="titlehelp">Click to walk and touch. Click an item, then a place, to use it. Tab and Enter work too.</p>
+    <div id="panel-choice" class="panel" hidden>
+      <h2 id="choice-title">The lens is whole</h2>
+      <p id="choice-text">…</p>
+      <div class="panel-btns">
+        <button id="btn-choice-a" type="button">…</button>
+        <button id="btn-choice-b" type="button">…</button>
+      </div>
     </div>
-    <div id="endingpanel" hidden>
-      <div id="endingtitle"></div>
-      <p id="endingtext"></p>
-      <div id="endingechoes"></div>
-      <button id="endingrestart" type="button">Play the night again</button>
+    <div id="panel-ending" class="panel" hidden>
+      <h2 id="ending-title">Dawn</h2>
+      <div id="ending-text"></div>
+      <div class="panel-btns">
+        <button id="btn-again" type="button">Play again</button>
+      </div>
     </div>
   </div>
-  <div id="dialoguebar">
+  <div id="dialogue" hidden>
     <div id="speaker"></div>
-    <div id="dialoguetext">Click Begin the night to start.</div>
+    <div id="line"></div>
     <div id="topics" hidden></div>
   </div>
-  <div id="inventorybar">
-    <span id="inventorylabel">Satchel</span>
+  <footer id="inventorybar">
+    <div id="inv-label">Satchel</div>
     <div id="inventory"></div>
-    <div id="selectedlabel"></div>
-  </div>
+    <div id="inv-hint">Click an item, then a place. Two items together combine.</div>
+  </footer>
 </div>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>

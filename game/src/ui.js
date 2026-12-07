@@ -1,130 +1,80 @@
-// ui.js — the satchel strip, the objective line, the three-level hint
-// button, and the title, choice and ending panels.
+// ui.js — the satchel, the objective line, the hint that grows blunter, and
+// the small celebrations (toasts) when the night goes well.
 
-import { state, currentObjective, saveGame } from "./state.js";
-import { ITEMS, combineItems } from "./story.js";
-import { say } from "./dialogue.js";
-import * as sfx from "./audio.js";
+import { S, ITEMS, currentObjective, starCount } from './state.js';
+import { say, hideDialogue } from './dialogue.js';
+import { sfx } from './audio.js';
 
-let hooks = { onStart: () => {}, onContinue: () => {}, onRestart: () => {}, onChoose: () => {} };
-let hintLevel = 0;
-let lastObjectiveTarget = null;
+let selected = null;       // item id held in the cursor, or null
+let hintLevel = 0;         // 0..2 within the current objective
+let lastObjectiveId = null;
+let toastTimer = null;
+let combineHandler = () => {};  // set by renderInventory; survives re-renders
 
-export function initUI(h) {
-  hooks = h;
-  document.getElementById("hintbtn").addEventListener("click", showHint);
-  document.getElementById("mutebtn").addEventListener("click", () => {
-    sfx.setMuted(!sfx.isMuted());
-    document.getElementById("mutebtn").textContent = sfx.isMuted() ? "Sound: off" : "Sound: on";
-  });
-  document.getElementById("restartbtn").addEventListener("click", () => hooks.onRestart());
-  document.getElementById("startbtn").addEventListener("click", () => hooks.onStart());
-  document.getElementById("continuebtn").addEventListener("click", () => hooks.onContinue());
-  document.getElementById("endingrestart").addEventListener("click", () => hooks.onRestart());
-  document.getElementById("choicebell").addEventListener("click", () => {
-    hideChoice();
-    hooks.onChoose("bell");
-  });
-  document.getElementById("choicelight").addEventListener("click", () => {
-    hideChoice();
-    hooks.onChoose("light");
-  });
+export function selectedItem() { return selected; }
+export function clearSelection() { selected = null; renderInventory(); }
+
+export function onItemClicked(item, combine) {
+  if (!selected) {
+    selected = item;
+    sfx.click();
+    renderInventory();
+    return;
+  }
+  if (selected === item) { clearSelection(); return; }
+  const a = selected;
+  selected = null;
+  renderInventory();
+  combine(a, item);
 }
 
-export function showContinueButton(show) {
-  document.getElementById("continuebtn").hidden = !show;
-}
-
-export function hideTitle() {
-  document.getElementById("titlepanel").hidden = true;
-}
-
-export function showTitle() {
-  document.getElementById("titlepanel").hidden = false;
-  document.getElementById("endingpanel").hidden = true;
+export function renderInventory(onCombine) {
+  if (onCombine) combineHandler = onCombine;
+  const el = document.getElementById('inventory');
+  el.innerHTML = '';
+  if (S.inventory.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'item';
+    empty.innerHTML = '<div class="glyph">·</div><div class="iname">empty</div>';
+    el.appendChild(empty);
+  }
+  for (const item of S.inventory) {
+    const def = ITEMS[item];
+    const div = document.createElement('div');
+    div.className = 'item' + (selected === item ? ' selected' : '');
+    div.title = def.blurb;
+    div.dataset.item = item;
+    div.innerHTML = `<div class="glyph">${def.glyph}</div><div class="iname">${def.name}</div>`;
+    div.addEventListener('click', () => onItemClicked(item, combineHandler));
+    el.appendChild(div);
+  }
+  document.getElementById('btn-stars').textContent = `★ ${starCount()}/5`;
 }
 
 export function renderObjective() {
-  const objective = currentObjective();
-  document.getElementById("objective").textContent = objective.text;
-  if (objective.target !== lastObjectiveTarget) {
-    hintLevel = 0;
-    lastObjectiveTarget = objective.target;
-  }
+  const obj = currentObjective();
+  if (obj.id !== lastObjectiveId) { lastObjectiveId = obj.id; hintLevel = 0; }
+  document.getElementById('objective').textContent = obj.text;
+  return obj;
 }
 
-export function showHint() {
-  if (!state.started || state.ended) return;
-  const objective = currentObjective();
-  const hints = objective.hints;
-  const text = hints[Math.min(hintLevel, hints.length - 1)];
-  hintLevel = Math.min(hintLevel + 1, hints.length - 1);
-  sfx.playClick();
-  say([{ who: "Hint", text }]);
+export async function askHint() {
+  const obj = currentObjective();
+  const text = obj.hints[Math.min(hintLevel, obj.hints.length - 1)];
+  hintLevel = Math.min(hintLevel + 1, obj.hints.length - 1);
+  sfx.click();
+  await say('HINT', text);
+  hideDialogue();
 }
 
-export function renderInventory() {
-  const strip = document.getElementById("inventory");
-  strip.innerHTML = "";
-  for (const itemId of state.inventory) {
-    const item = ITEMS[itemId];
-    if (!item) continue;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "itemslot" + (state.selectedItem === itemId ? " selected" : "");
-    btn.dataset.item = itemId;
-    const icon = document.createElement("span");
-    icon.className = "itemicon";
-    icon.textContent = item.icon;
-    btn.appendChild(icon);
-    btn.appendChild(document.createTextNode(item.name));
-    btn.addEventListener("click", () => onItemClicked(itemId));
-    strip.appendChild(btn);
-  }
-  const label = document.getElementById("selectedlabel");
-  if (state.selectedItem && ITEMS[state.selectedItem]) {
-    label.textContent = "Using: " + ITEMS[state.selectedItem].name + " — click a place, or another item to combine.";
-  } else {
-    label.textContent = state.inventory.length ? "Click an item to use it." : "Your satchel is empty.";
-  }
+export function toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3400);
 }
 
-function onItemClicked(itemId) {
-  sfx.playClick();
-  if (state.selectedItem && state.selectedItem !== itemId) {
-    const first = state.selectedItem;
-    state.selectedItem = null;
-    combineItems(first, itemId);
-    refreshUI();
-    return;
-  }
-  state.selectedItem = state.selectedItem === itemId ? null : itemId;
-  renderInventory();
-}
-
-export function refreshUI() {
-  renderInventory();
-  renderObjective();
-  saveGame();
-}
-
-export function showChoice() {
-  document.getElementById("choicepanel").hidden = false;
-}
-
-export function hideChoice() {
-  document.getElementById("choicepanel").hidden = true;
-}
-
-export function showEnding(report) {
-  document.getElementById("endingtitle").textContent = report.title;
-  document.getElementById("endingtext").textContent = report.text;
-  const echoes = document.getElementById("endingechoes");
-  echoes.innerHTML = "";
-  for (const line of report.echoes) {
-    const p = document.createElement("div");
-    p.textContent = line;
-    echoes.appendChild(p);
-  }
-  document.getElementById("endingpanel").hidden = false;
+export function setMuteLabel(muted) {
+  document.getElementById('btn-mute').textContent = muted ? 'Sound: off' : 'Sound: on';
 }

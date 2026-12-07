@@ -1,33 +1,35 @@
 #!/usr/bin/env python3
-"""playtest.py — the maker's automated playthrough of The Clockmaker's
-Last Hour. Real mouse clicks drive the real game in headless Chromium:
-both endings are played to completion, the four dossier screenshots are
-taken mid-play, and every assertion must pass.
+"""Playtest for The Cartographer's Flood (v7).
 
-Run:  PYTHONPATH=~/workspace/makefun/.pylibs python3 playtest.py
+Serves game/ locally, drives Chromium with real mouse clicks through the
+whole night twice (light ending with every side-quest, bell ending on the
+minimal route), asserts state at each step, and takes the four entry
+screenshots. Zero page errors and zero non-localhost requests are asserted.
 """
-import functools
-import http.server
-import os
+import json
+import subprocess
 import sys
-import threading
 import time
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-GAME_DIR = os.path.join(ROOT, "game")
-SHOTS_DIR = os.path.join(ROOT, "screenshots")
+ROOT = Path(__file__).resolve().parent
 PORT = 8137
+URL = f"http://localhost:{PORT}/"
 
-PASS = []
-FAIL = []
+passed = 0
+failed = []
 
 
 def check(name, cond):
-    (PASS if cond else FAIL).append(name)
-    print(("PASS " if cond else "FAIL ") + name)
-    return cond
+    global passed
+    if cond:
+        passed += 1
+        print(f"  PASS {name}")
+    else:
+        failed.append(name)
+        print(f"  FAIL {name}")
 
 
 class Game:
@@ -35,326 +37,351 @@ class Game:
         self.page = page
 
     def state(self):
-        return self.page.evaluate("() => window.__clockwork.state()")
+        return self.page.evaluate("() => window.__game.state()")
 
     def flags(self):
         return self.state()["flags"]
 
+    def inventory(self):
+        return self.page.evaluate("() => window.__game.inventory()")
+
+    def scene(self):
+        return self.page.evaluate("() => window.__game.scene()")
+
     def busy(self):
-        return self.page.evaluate("() => window.__clockwork.dialogueBusy()")
+        return self.page.evaluate("() => window.__game.dialogueBusy()")
 
-    def topics_open(self):
-        return self.page.evaluate("() => window.__clockwork.topicsOpen()")
-
-    def canvas_click(self, cx, cy):
-        box = self.page.locator("#game").bounding_box()
-        self.page.mouse.click(box["x"] + cx / 960 * box["width"], box["y"] + cy / 540 * box["height"])
-
-    def canvas_move(self, cx, cy):
-        box = self.page.locator("#game").bounding_box()
-        self.page.mouse.move(box["x"] + cx / 960 * box["width"], box["y"] + cy / 540 * box["height"])
-
-    def advance(self, max_clicks=40):
-        for _ in range(max_clicks):
-            if self.topics_open():
-                return
-            if not self.busy():
-                return
-            self.canvas_click(480, 200)
-            self.page.wait_for_timeout(140)
-
-    def settle(self, timeout_s=20):
-        """Wait until Noor has stopped walking and any dialogue has been
-        clicked through; an open topic menu counts as settled."""
-        deadline = time.time() + timeout_s
-        last_x = None
-        stable = 0
-        while time.time() < deadline:
-            if self.topics_open():
-                return
-            if self.busy():
-                self.canvas_click(480, 200)
-                self.page.wait_for_timeout(140)
-                continue
-            x = self.state()["noorX"]
-            if x == last_x:
-                stable += 1
-                if stable >= 3:
-                    return
-            else:
-                stable = 0
-            last_x = x
+    def wait_until(self, fn, timeout=20.0, what="condition"):
+        end = time.time() + timeout
+        while time.time() < end:
+            if fn():
+                return True
             self.page.wait_for_timeout(120)
-        raise TimeoutError("game did not settle")
+        print(f"    (timeout waiting for {what})")
+        return False
 
-    def wait_idle(self, timeout_s=12):
-        self.settle(timeout_s)
+    def advance(self, timeout=25.0):
+        """Click through dialogue lines until the conversation rests."""
+        end = time.time() + timeout
+        while time.time() < end:
+            if not self.busy():
+                return True
+            topics = self.page.locator("#topics:not([hidden]) button")
+            if topics.count() > 0:
+                return True  # a topic choice is waiting; caller decides
+            self.page.click("#dialogue")
+            self.page.wait_for_timeout(160)
+        return False
 
-    def click_hotspot(self, hid):
-        center = self.page.evaluate(f"() => window.__clockwork.hotspotCenter('{hid}')")
-        assert center, f"hotspot {hid} not visible in scene {self.state()['scene']}"
-        self.canvas_click(center["x"], center["y"])
-        self.page.wait_for_timeout(200)
-        self.settle()
+    def click_hotspot(self, hid, settle=True):
+        center = self.page.evaluate(f"() => window.__game.hotspotCenter('{hid}')")
+        assert center, f"hotspot {hid} not found in scene {self.scene()}"
+        box = self.page.locator("#game").bounding_box()
+        x = box["x"] + center["x"] / 1024 * box["width"]
+        y = box["y"] + center["y"] / 640 * box["height"]
+        self.page.mouse.click(x, y)
+        # wait for the walk + interaction to begin, then settle dialogue
+        self.page.wait_for_timeout(250)
+        self.wait_until(lambda: self.busy() or not self.state()["walking"], 15, f"walk to {hid}")
+        if settle:
+            self.advance()
 
-    def use_item(self, item, hid):
-        self.page.click(f'.itemslot[data-item="{item}"]')
-        self.page.wait_for_timeout(120)
-        self.click_hotspot(hid)
+    def click_item(self, item):
+        self.page.click(f".item[data-item='{item}']")
+        self.page.wait_for_timeout(150)
 
-    def combine(self, a, b):
-        self.page.click(f'.itemslot[data-item="{a}"]')
-        self.page.wait_for_timeout(120)
-        self.page.click(f'.itemslot[data-item="{b}"]')
-        self.page.wait_for_timeout(200)
-        self.settle()
+    def click_topic(self, text):
+        self.page.click(f"#topics button:has-text(\"{text}\")")
+        self.page.wait_for_timeout(250)
 
-    def topic(self, tid):
-        self.page.click(f'#topics button[data-topic="{tid}"]')
-        self.page.wait_for_timeout(200)
-        self.settle()
-
-    def wait_line_complete(self, timeout_s=10):
-        """Wait until the typewriter has finished the current line."""
-        deadline = time.time() + timeout_s
-        last_len = -1
-        stable = 0
-        while time.time() < deadline:
-            text = self.page.locator("#dialoguetext").inner_text()
-            if len(text) == last_len and len(text) > 0:
-                stable += 1
-                if stable >= 3:
-                    return
-            else:
-                stable = 0
-            last_len = len(text)
-            self.page.wait_for_timeout(150)
-        raise TimeoutError("dialogue line never completed")
+    def click_choice(self, which):
+        self.page.click(f"#btn-choice-{which}")
+        self.page.wait_for_timeout(300)
+        self.advance()
 
     def shot(self, name):
-        path = os.path.join(SHOTS_DIR, name)
-        self.page.locator("#stage").screenshot(path=path, type="jpeg", quality=82)
-        size = os.path.getsize(path)
-        check(f"screenshot {name} <= 256KiB ({size} B)", size <= 262144)
-        return path
+        self.page.wait_for_timeout(400)
+        path = ROOT / "screenshots" / name
+        self.page.screenshot(path=str(path), type="jpeg", quality=82)
+        size = path.stat().st_size
+        print(f"  shot {name}: {size} bytes")
+        check(f"screenshot {name} <= 256KiB", size <= 262144)
 
 
-def serve():
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=GAME_DIR)
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
-    return httpd
-
-
-def play_bell_ending(g: Game):
-    page = g.page
-    page.click("#startbtn")
-    page.wait_for_timeout(400)
-    g.advance()
-    check("game started in workshop", g.state()["scene"] == "workshop")
-
-    # Meet Elian, hear the clock topic, leave.
-    g.click_hotspot("elian")
-    check("topics open after intro", g.topics_open())
-    g.topic("clock")
-    check("topics reopen after a topic", g.topics_open())
-    g.topic("leave")
-    g.wait_idle()
-    check("metElian flag", g.flags().get("metElian") is True)
-
-    # Screwdriver -> drawer -> brass key.
-    g.click_hotspot("toolbox")
-    check("screwdriver taken", "screwdriver" in g.state()["inventory"])
-    g.use_item("screwdriver", "drawer")
-    check("drawer open", g.flags().get("drawerOpen") is True)
-    g.click_hotspot("drawer")
-    check("brass key taken", "brasskey" in g.state()["inventory"])
-
-    # Cover screenshot: Elian mid-line, satchel of two, trapdoor label lit.
-    g.click_hotspot("elian")
-    page.click('#topics button[data-topic="petrel"]')
-    g.wait_line_complete()  # the full line, typed out, for the cover
-    center = page.evaluate("() => window.__clockwork.hotspotCenter('trapdoor')")
-    g.canvas_move(center["x"], center["y"])
-    page.wait_for_timeout(350)
-    g.shot("1-cover.jpg")
-    g.advance()
-    g.topic("leave")
-    g.wait_idle()
-
-    # Cellar spares.
-    g.use_item("brasskey", "trapdoor")
-    check("trapdoor open", g.flags().get("trapdoorOpen") is True)
-    g.click_hotspot("trapdoor")
-    check("in cellar", g.state()["scene"] == "cellar")
-    g.click_hotspot("cellarlantern")
-    g.click_hotspot("cellarrope")
-    check("lantern and rope taken", {"lantern", "rope"} <= set(g.state()["inventory"]))
-    g.use_item("screwdriver", "crate")
-    check("crate open", g.flags().get("crateOpen") is True)
-    g.click_hotspot("crate")
-    check("cog taken", "cog" in g.state()["inventory"])
-
-    # Matches, lit lantern, wire, logbook.
-    g.click_hotspot("ladder")
-    g.click_hotspot("stove")
-    check("matches taken", "matches" in g.state()["inventory"])
-    g.combine("matches", "lantern")
-    check("lantern lit", g.flags().get("lanternLit") is True)
-    g.click_hotspot("trapdoor")
-    g.click_hotspot("darkcorner")
-    check("wire taken", "wire" in g.state()["inventory"])
-    g.click_hotspot("logbook")
-    check("logbook read", g.flags().get("logbookRead") is True)
-
-    # Kindness: fish for Pico, tea for Elian.
-    g.click_hotspot("ladder")
-    g.click_hotspot("fish")
-    g.use_item("fish", "pico")
-    check("cat fed", g.flags().get("catFed") is True)
-    g.click_hotspot("stove")
-    check("tea given", g.flags().get("teaGiven") is True)
-
-    # Gear room: oil, wrench, cog, dials.
-    g.click_hotspot("stairsdoor")
-    check("in gear room", g.state()["scene"] == "gearroom")
-    g.click_hotspot("wrench")
-    g.click_hotspot("oilcan")
-    g.use_item("wrench", "bolt")
-    check("wrench refused before oil", not g.flags().get("boltLoose"))
-    g.use_item("oil", "bolt")
-    check("bolt oiled", g.flags().get("boltOiled") is True)
-    g.use_item("wrench", "bolt")
-    check("bolt loose", g.flags().get("boltLoose") is True)
-    g.use_item("cog", "axle")
-    check("cog installed", g.flags().get("cogInstalled") is True)
-    # Dials start [2,1,3]; target all upright [0,0,0].
-    for hid, clicks in (("dial0", 2), ("dial1", 3), ("dial2", 1)):
+def solve_safe(g):
+    # dials start [1,2,0]; target [0,1,2]
+    for ring, clicks in [(0, 2), (1, 2), (2, 2)]:
         for _ in range(clicks):
-            g.click_hotspot(hid)
-    check("gears turning", g.flags().get("gearsTurning") is True)
+            g.click_hotspot(f"safe{ring}", settle=False)
+            g.page.wait_for_timeout(500)
+            g.advance()
+    g.wait_until(lambda: g.flags().get("safeOpen"), 10, "safe open")
 
-    # Gear room screenshot: plate line showing, gear label lit.
-    g.click_hotspot("plate")
-    page.wait_for_timeout(300)
-    center = page.evaluate("() => window.__clockwork.hotspotCenter('greatgear')")
-    g.canvas_move(center["x"], center["y"])
-    page.wait_for_timeout(350)
-    g.shot("2-gearroom.jpg")
+
+def solve_rings(g):
+    # rings start [2,0,1]; target [0,1,2]
+    for ring in range(3):
+        g.click_hotspot(f"ring{ring}", settle=False)
+        g.page.wait_for_timeout(500)
+        g.advance()
+    g.wait_until(lambda: g.flags().get("ringsSet"), 10, "rings set")
+
+
+def combine_lens(g):
+    g.click_item("frame"); g.click_item("shard1"); g.advance()
+    check("lens 1/3 assembled", "lenshalf" in g.inventory())
+    g.click_item("lenshalf"); g.click_item("shard2"); g.advance()
+    check("lens 2/3 assembled", "lensmid" in g.inventory())
+    g.click_item("lensmid"); g.click_item("shard3"); g.advance()
+    check("lens whole", "lens" in g.inventory() and g.flags().get("lensDone"))
+
+
+def run_light_ending(page):
+    print("== run 1: light ending, all side-quests, all stars ==")
+    g = Game(page)
+    page.click("#btn-start")
     g.advance()
-    g.wait_idle()
+    check("night begins in hall", g.scene() == "hall")
 
-    # Bind the rope, climb, renew, choose the bell.
-    g.combine("rope", "wire")
-    check("rope bound", "boundrope" in g.state()["inventory"])
-    g.click_hotspot("doorbelfry")
-    check("in belfry", g.state()["scene"] == "belfry")
-    g.use_item("boundrope", "bellrope")
-    check("rope renewed and reinforced", g.flags().get("ropeNew") and g.flags().get("ropeReinforced"))
+    g.click_hotspot("star_hall")
+    check("hall star found", g.state()["stars"].get("hall") is True)
 
-    # Belfry screenshot: bell, new rope and Noor in frame, the choice
-    # line fully typed; then advance so the choice panel opens.
-    center = page.evaluate("() => window.__clockwork.hotspotCenter('bellrope')")
-    g.canvas_click(center["x"], center["y"])
-    g.wait_line_complete()
-    g.canvas_move(center["x"], center["y"])
-    page.wait_for_timeout(350)
-    g.shot("3-belfry.jpg")
+    g.click_hotspot("table")
+    check("copper key taken", "copperkey" in g.inventory())
+
+    g.click_hotspot("drawer")
+    check("drawer opened", g.flags().get("drawerOpen"))
+    check("matches + fish taken", "matches" in g.inventory() and "fish" in g.inventory())
+
+    g.click_item("fish")
+    g.click_hotspot("miso")
+    check("Miso fed", g.state()["memories"].get("fedCat") is True)
+
+    g.click_hotspot("stove")
+    check("tea made", "tea" in g.inventory())
+
+    g.click_hotspot("odessa", settle=False)
     g.advance()
-    page.wait_for_timeout(300)
-    check("choice panel open", page.locator("#choicepanel").is_visible())
-    page.click("#choicebell")
-    page.wait_for_timeout(400)
-    check("at the dock", g.state()["scene"] == "dock")
-    g.wait_line_complete()
-    center = page.evaluate("() => window.__clockwork.hotspotCenter('ship')")
-    g.canvas_move(center["x"], center["y"])
-    page.wait_for_timeout(300)
+    g.click_topic("Where did the shards fall?")
+    g.advance()
+    check("shard locations learned", g.flags().get("knowsShards"))
+    page.wait_for_selector("#panel-choice:not([hidden])")
+    g.click_choice("a")  # save the charts
+    check("mid-night choice: maps", g.state()["choice"] == "maps")
+    g.click_topic("I made you tea")
+    g.advance()
+    check("tea given to Odessa", g.state()["memories"].get("tea") is True)
+    g.click_topic("Back to work")
+    g.advance()
+
+    g.click_hotspot("doorVault")
+    g.wait_until(lambda: g.scene() == "vault", 10, "enter vault")
+    check("entered vault", g.scene() == "vault")
+    g.click_hotspot("star_vault")
+    g.click_hotspot("chartwall")
+    check("chart read + taken", g.flags().get("chartRead") and "chart" in g.inventory())
+    solve_safe(g)
+    check("safe open", g.flags().get("safeOpen"))
+    g.click_hotspot("safe")
+    check("shard I + frame taken", "shard1" in g.inventory() and "frame" in g.inventory())
+    g.click_hotspot("logdesk")
+    check("flood log read", g.state()["memories"].get("readLog") is True)
+    g.shot("2-vault.jpg")
+
+    g.click_hotspot("doorHall")
+    g.wait_until(lambda: g.scene() == "hall", 10, "back to hall")
+    # cover: Odessa dialogue line, inventory with several items, markers up
+    page.set_viewport_size({"width": 1024, "height": 920})
+    g.click_hotspot("odessa", settle=False)
+    g.page.wait_for_timeout(1600)  # let the greeting type out
+    g.shot("1-cover.jpg")
+    page.set_viewport_size({"width": 1024, "height": 784})
+    g.advance()
+    g.click_topic("Back to work")
+    g.advance()
+
+    g.click_hotspot("doorBoat")
+    g.wait_until(lambda: g.scene() == "boathouse", 10, "enter boathouse")
+    g.click_hotspot("cabin")
+    check("dark cabin refuses", "shard3" not in g.inventory())
+    g.click_hotspot("lamp")
+    check("lamp lit", g.flags().get("lampLit"))
+    g.click_hotspot("shelf")
+    check("oil taken", "oil" in g.inventory())
+    g.click_hotspot("cabin")
+    check("shard III taken", "shard3" in g.inventory())
+    g.click_hotspot("star_boat")
+
+    g.click_hotspot("doorHall")
+    g.wait_until(lambda: g.scene() == "hall", 10, "hall again")
+    g.click_hotspot("doorStair")
+    g.wait_until(lambda: g.scene() == "stair", 10, "enter stair")
+    g.click_hotspot("cabinet")
+    check("submerged cabinet refuses", not g.flags().get("cabinetOpen"))
+    g.click_hotspot("wheel")
+    check("wheel oiled", g.flags().get("wheelOiled"))
+    g.click_hotspot("wheel")
+    check("stair drained", g.flags().get("drained"))
+    g.click_hotspot("star_stair")
+    g.click_hotspot("cabinet")
+    check("shard II + wrench taken", "shard2" in g.inventory() and "wrench" in g.inventory())
+
+    combine_lens(g)
+
+    g.click_hotspot("doorHall")
+    g.wait_until(lambda: g.scene() == "hall", 10, "hall for ladder")
+    g.click_hotspot("ladder")
+    g.wait_until(lambda: g.scene() == "observatory", 10, "enter observatory")
+    g.click_hotspot("ring0")
+    check("rings refuse before hatch", not g.flags().get("ringsSet"))
+    g.click_hotspot("hatch")
+    check("hatch opened", g.flags().get("hatchOpen"))
+    solve_rings(g)
+    check("rings set", g.flags().get("ringsSet"))
+    g.click_hotspot("crow")
+    check("tower key taken", "towerkey" in g.inventory())
+    g.click_hotspot("star_obs")
+    check("all five stars", len(g.state()["stars"]) == 5)
+
+    g.click_hotspot("doorTower")
+    g.wait_until(lambda: g.scene() == "tower", 10, "enter tower")
+    check("tower entered", g.scene() == "tower")
+    g.click_hotspot("bracket")
+    check("lens fitted", g.flags().get("lensFitted"))
+    g.click_hotspot("lamp", settle=False)
+    g.advance()
+    page.wait_for_selector("#panel-choice:not([hidden])")
+    check("ending choice offered", True)
+    g.click_choice("b")  # signal light
+    check("light ending chosen", g.state()["ending"] == "light")
+    g.shot("3-tower.jpg")
+
+    g.click_hotspot("dockpath")
+    g.wait_until(lambda: g.scene() == "dock", 10, "enter dock")
+    check("dawn dock reached", g.scene() == "dock")
+    g.page.wait_for_timeout(1800)
     g.shot("4-dock.jpg")
     g.advance()
-    page.wait_for_timeout(600)
-    check("ending panel shown", page.locator("#endingpanel").is_visible())
-    title = page.locator("#endingtitle").inner_text()
-    check("bell ending title", title == "The Bell at Midnight")
-    echoes = page.locator("#endingechoes").inner_text()
-    check("ending echoes tea/cat/logbook/rope", all(w in echoes for w in ("tea", "Pico", "logbook", "splice")))
-    check("state ended with bell", g.state()["ended"] and g.state()["ending"] == "bell")
+    page.wait_for_selector("#panel-ending:not([hidden])", timeout=15000)
+    title = page.text_content("#ending-title")
+    check("light ending panel", "Light" in title)
+    body = page.text_content("#ending-text")
+    check("ending remembers stars", "five brass stars" in body)
+    check("ending remembers tea", "teacup" in body)
+    check("ending remembers charts choice", "forty years of coastlines" in body)
 
 
-def play_light_ending(g: Game):
-    page = g.page
-    page.click("#endingrestart")
-    page.wait_for_timeout(300)
-    page.click("#startbtn")
-    page.wait_for_timeout(400)
+def run_bell_ending(page):
+    print("== run 2: bell ending, minimal route, refusals ==")
+    g = Game(page)
+    page.click("#btn-start")
     g.advance()
-    g.click_hotspot("elian")
-    g.topic("leave")
-    g.wait_idle()
-    g.click_hotspot("toolbox")
-    g.use_item("screwdriver", "drawer")
+    g.click_hotspot("table")
     g.click_hotspot("drawer")
-    g.use_item("brasskey", "trapdoor")
-    g.click_hotspot("trapdoor")
-    g.click_hotspot("cellarlantern")
-    g.click_hotspot("cellarrope")
-    g.use_item("screwdriver", "crate")
-    g.click_hotspot("crate")
-    g.click_hotspot("ladder")
-    g.click_hotspot("stairsdoor")
-    g.click_hotspot("wrench")
-    g.click_hotspot("oilcan")
-    g.use_item("oil", "bolt")
-    g.use_item("wrench", "bolt")
-    g.use_item("cog", "axle")
-    for hid, clicks in (("dial0", 2), ("dial1", 3), ("dial2", 1)):
-        for _ in range(clicks):
-            g.click_hotspot(hid)
-    check("light run: gears turning", g.flags().get("gearsTurning") is True)
-    g.click_hotspot("doorbelfry")
-    g.use_item("rope", "bellrope")
-    check("light run: plain rope renewed", g.flags().get("ropeNew") and not g.flags().get("ropeReinforced"))
-    g.click_hotspot("bellrope")
-    page.wait_for_timeout(1600)
-    page.click("#choicelight")
-    page.wait_for_timeout(1500)
+    g.click_hotspot("odessa", settle=False)
     g.advance()
-    page.wait_for_timeout(600)
-    title = page.locator("#endingtitle").inner_text()
-    check("light ending title", title == "The Quiet Light")
-    check("light run ended", g.state()["ended"] and g.state()["ending"] == "light")
+    g.click_topic("Where did the shards fall?")
+    g.advance()
+    page.wait_for_selector("#panel-choice:not([hidden])")
+    g.click_choice("b")  # keep the lamps lit
+    check("mid-night choice: signal", g.state()["choice"] == "signal")
+    g.click_topic("Back to work")
+    g.advance()
+
+    # refusal: sluice wheel before oil
+    g.click_hotspot("doorStair")
+    g.wait_until(lambda: g.scene() == "stair", 10, "stair")
+    g.click_hotspot("wheel")
+    check("unoiled wheel refuses", not g.flags().get("drained") and not g.flags().get("wheelOiled"))
+    g.click_hotspot("doorHall")
+    g.wait_until(lambda: g.scene() == "hall", 10, "hall")
+
+    g.click_hotspot("doorVault")
+    g.wait_until(lambda: g.scene() == "vault", 10, "vault")
+    g.click_hotspot("chartwall")
+    solve_safe(g)
+    g.click_hotspot("safe")
+    g.click_hotspot("doorHall")
+    g.wait_until(lambda: g.scene() == "hall", 10, "hall")
+    g.click_hotspot("doorBoat")
+    g.wait_until(lambda: g.scene() == "boathouse", 10, "boathouse")
+    g.click_hotspot("lamp")
+    g.click_hotspot("shelf")
+    g.click_hotspot("cabin")
+    g.click_hotspot("doorHall")
+    g.wait_until(lambda: g.scene() == "hall", 10, "hall")
+    g.click_hotspot("doorStair")
+    g.wait_until(lambda: g.scene() == "stair", 10, "stair")
+    g.click_hotspot("wheel")
+    g.click_hotspot("wheel")
+    g.click_hotspot("cabinet")
+    combine_lens(g)
+    g.click_hotspot("doorHall")
+    g.wait_until(lambda: g.scene() == "hall", 10, "hall")
+    g.click_hotspot("ladder")
+    g.wait_until(lambda: g.scene() == "observatory", 10, "observatory")
+    g.click_hotspot("hatch")
+    solve_rings(g)
+    g.click_hotspot("crow")
+    g.click_hotspot("doorTower")
+    g.wait_until(lambda: g.scene() == "tower", 10, "tower")
+    g.click_hotspot("bracket")
+    g.click_hotspot("lamp", settle=False)
+    g.advance()
+    page.wait_for_selector("#panel-choice:not([hidden])")
+    g.click_choice("a")  # fog bell
+    check("bell ending chosen", g.state()["ending"] == "bell")
+    g.click_hotspot("dockpath")
+    g.wait_until(lambda: g.scene() == "dock", 10, "dock")
+    g.wait_until(lambda: g.busy(), 10, "dawn dialogue begins")
+    end = time.time() + 30
+    while time.time() < end:
+        if page.locator("#panel-ending:not([hidden])").count() > 0:
+            break
+        g.advance()
+        page.wait_for_timeout(300)
+    page.wait_for_selector("#panel-ending:not([hidden])", timeout=15000)
+    title = page.text_content("#ending-title")
+    check("bell ending panel", "Bell" in title)
+    body = page.text_content("#ending-text")
+    check("bell ending remembers lamps choice", "redrawn" in body)
 
 
 def main():
-    os.makedirs(SHOTS_DIR, exist_ok=True)
-    httpd = serve()
-    errors = []
-    requests = []
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": 1060, "height": 840})
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        page.on("request", lambda r: requests.append(r.url))
-        page.goto(f"http://127.0.0.1:{PORT}/index.html")
-        page.wait_for_timeout(800)
-        check("title panel visible", page.locator("#titlepanel").is_visible())
-        g = Game(page)
-        play_bell_ending(g)
-        play_light_ending(g)
-        browser.close()
-    httpd.shutdown()
-    check("no page errors", not errors)
-    if errors:
-        print("page errors:", errors[:5])
-    external = [u for u in requests if not u.startswith(f"http://127.0.0.1:{PORT}")]
-    check("no external network requests", not external)
-    print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
-    if FAIL:
-        print("failed:", FAIL)
-    return 1 if FAIL else 0
+    server = subprocess.Popen(
+        ["node", "serve.ts", "--port", str(PORT)],
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        time.sleep(1.2)
+        errors = []
+        external = []
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(viewport={"width": 1024, "height": 784})
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+            page.on("request", lambda r: external.append(r.url) if not r.url.startswith("http://localhost") else None)
+            page.goto(URL)
+            page.wait_for_function("() => !!window.__game")
+            run_light_ending(page)
+            page.click("#btn-again")
+            page.wait_for_selector("#panel-title:not([hidden])")
+            run_bell_ending(page)
+            browser.close()
+        check("zero page errors", len(errors) == 0)
+        if errors:
+            print("    errors:", errors[:5])
+        check("zero external requests", len(external) == 0)
+        if external:
+            print("    external:", external[:5])
+    finally:
+        server.terminate()
+    print(f"\n{passed} passed, {len(failed)} failed")
+    if failed:
+        print("FAILED:", failed)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

@@ -1,81 +1,96 @@
-// hotspots.js — every clickable place in the five scenes: its rectangle,
-// the verb the cursor promises, where Noor walks to, and when it shows.
-// Order matters: earlier entries win the hit test, so small precise
-// hotspots (the bolt) sit ahead of broad ones (the whole gear).
+// hotspots.js — every place that answers a click: its rectangle on the
+// painting, where Wren walks to touch it, and the words the cursor speaks.
 
-function spot(id, scene, x, y, w, h, verb, label, walkX, visible) {
-  return { id, scene, x, y, w, h, verb, label, walkX, visible: visible || null };
+import { S, has, flag } from './state.js';
+
+function hs(id, x, y, w, h, walkX, label) {
+  return { id, x, y, w, h, walkX, label };
 }
 
-export const HOTSPOTS = [
-  // The Workshop
-  spot("elian", "workshop", 736, 296, 96, 144, "Talk", "Master Elian", 694),
-  spot("toolbox", "workshop", 460, 238, 112, 66, "Take", "Toolbox", 516),
-  spot("drawer", "workshop", 594, 310, 132, 54, "Use", "Stuck drawer", 660),
-  spot("stove", "workshop", 86, 296, 130, 144, "Use", "Stove and kettle", 176),
-  spot("fish", "workshop", 236, 236, 34, 66, "Take", "Dried fish", 254, (s) => !s.flags.tookFish),
-  spot("pico", "workshop", 232, 400, 64, 44, "Look", "Pico the cat", 292),
-  spot("trapdoor", "workshop", 312, 446, 142, 50, "Use", "Cellar trapdoor", 383),
-  spot("wallclock", "workshop", 590, 100, 100, 100, "Look", "Stopped clock", 640),
-  spot("window", "workshop", 54, 84, 162, 172, "Look", "Storm window", 135),
-  spot("stairsdoor", "workshop", 856, 190, 92, 250, "Go", "Stairs to the gear room", 884),
-  // The Gear Room
-  spot("bolt", "gearroom", 442, 162, 46, 46, "Use", "Rusty bolt", 465, (s) => !s.flags.boltLoose),
-  spot("axle", "gearroom", 438, 158, 54, 54, "Use", "Empty axle", 465, (s) => s.flags.boltLoose && !s.flags.cogInstalled),
-  spot("brokencog", "gearroom", 400, 120, 130, 130, "Look", "Broken cog", 465, (s) => !s.flags.cogInstalled),
-  spot("dial0", "gearroom", 262, 358, 76, 80, "Use", "Sun dial", 300),
-  spot("dial1", "gearroom", 382, 358, 76, 80, "Use", "Moon dial", 420),
-  spot("dial2", "gearroom", 502, 358, 76, 80, "Use", "Star dial", 540),
-  spot("plate", "gearroom", 686, 146, 160, 96, "Look", "Engraved plate", 766),
-  spot("wrench", "gearroom", 700, 252, 58, 82, "Take", "Wrench", 728, (s) => !s.flags.tookWrench),
-  spot("oilcan", "gearroom", 826, 268, 56, 68, "Take", "Oil can", 852, (s) => !s.flags.tookOil),
-  spot("greatgear", "gearroom", 200, 138, 200, 200, "Look", "Great gear", 300),
-  spot("doorworkshop", "gearroom", 30, 208, 90, 232, "Go", "Down to the workshop", 76),
-  spot("doorbelfry", "gearroom", 858, 190, 92, 250, "Go", "Up to the belfry", 900),
-  // The Cellar
-  spot("cellarlantern", "cellar", 598, 322, 48, 54, "Take", "Lantern", 622, (s) => !s.flags.tookLantern),
-  spot("cellarrope", "cellar", 680, 226, 72, 72, "Take", "Spare rope", 716, (s) => !s.flags.tookRope),
-  spot("crate", "cellar", 394, 330, 152, 116, "Use", "Nailed crate", 470),
-  spot("darkcorner", "cellar", 810, 296, 132, 144, "Look", "Dark corner", 858),
-  spot("logbook", "cellar", 186, 272, 52, 38, "Look", "Keeper's logbook", 212),
-  spot("shelves", "cellar", 144, 164, 182, 152, "Look", "Preserve shelves", 232),
-  spot("ladder", "cellar", 74, 154, 62, 286, "Go", "Ladder to the workshop", 106),
-  // The Belfry
-  spot("bellrope", "belfry", 456, 250, 48, 184, "Use", "Bell rope", 480),
-  spot("bell", "belfry", 396, 106, 168, 152, "Look", "Great bell", 480),
-  spot("pigeons", "belfry", 230, 64, 154, 36, "Look", "Pigeons", 304),
-  spot("shipview", "belfry", 556, 328, 208, 84, "Look", "The Petrel in the fog", 652),
-  spot("vane", "belfry", 146, 32, 68, 62, "Look", "Weather vane", 182),
-  spot("stairsgear", "belfry", 30, 208, 90, 232, "Go", "Down to the gear room", 76),
-  // The Dock at Dawn
-  spot("ship", "dock", 514, 286, 272, 140, "Look", "The Petrel", 644),
-  spot("harborlantern", "dock", 218, 260, 52, 184, "Look", "Harbor lantern", 244),
-  spot("eliandawn", "dock", 314, 314, 88, 126, "Talk", "Master Elian", 332),
-];
+export const HOTSPOTS = {
+  hall: [
+    hs('star_hall', 174, 294, 24, 24, 220, () => 'Look · Something glints'),
+    hs('miso', 842, 518, 66, 52, 826, () => (S.memories.fedCat ? 'Miso · Content' : 'Miso · Hungry')),
+    hs('table', 240, 352, 214, 46, 340, () => (!has('copperkey') && !flag('drawerOpen') ? 'Take · Copper key' : 'Look · The great chart')),
+    hs('drawer', 270, 464, 152, 66, 346, () => (flag('drawerOpen') ? 'Look · Storm drawer' : 'Open · Storm drawer')),
+    hs('odessa', 522, 428, 80, 140, 496, () => 'Talk · Odessa'),
+    hs('stove', 736, 416, 100, 140, 756, () => (S.memories.tea ? 'Look · The kettle' : 'Make · Tea for Odessa')),
+    hs('window', 150, 88, 192, 234, 246, () => 'Look · The storm'),
+    hs('doorStair', 30, 302, 100, 268, 116, () => 'Go · The drowned stair'),
+    hs('ladder', 148, 236, 80, 334, 190, () => 'Climb · Observatory'),
+    hs('doorBoat', 638, 312, 82, 258, 678, () => 'Go · Boathouse'),
+    hs('doorVault', 894, 302, 100, 268, 940, () => 'Go · The vault'),
+  ],
+  vault: [
+    hs('star_vault', 926, 156, 24, 24, 900, () => 'Look · Something glints'),
+    hs('safe0', 460, 270, 154, 60, 537, () => 'Turn · Top ring'),
+    hs('safe1', 460, 342, 154, 60, 537, () => 'Turn · Middle ring'),
+    hs('safe2', 460, 414, 154, 60, 537, () => 'Turn · Bottom ring'),
+    hs('safe', 428, 234, 218, 294, 537, () => (flag('safeOpen') ? (flag('tookSafe') ? 'Look · The safe' : 'Take · Shard and frame') : 'Look · The vault safe')),
+    hs('chartwall', 94, 174, 220, 208, 222, () => (flag('chartRead') ? 'Read · The master chart' : 'Read · The master chart')),
+    hs('logdesk', 734, 424, 194, 52, 830, () => 'Read · The flood log'),
+    hs('doorHall', 30, 302, 92, 268, 112, () => 'Go · The hall'),
+  ],
+  stair: [
+    hs('star_stair', 496, 488, 24, 24, 500, () => 'Look · Something glints'),
+    hs('wheel', 126, 314, 104, 104, 258, () => (flag('drained') ? 'Look · Sluice wheel' : flag('wheelOiled') ? 'Turn · Sluice wheel' : 'Turn · Sluice wheel (rusted)')),
+    hs('cabinet', 690, 434, 134, 128, 700, () => (flag('cabinetOpen') ? 'Look · The cabinet' : 'Open · Drowned cabinet')),
+    hs('water', 300, 438, 380, 124, 480, () => 'Look · The floodwater'),
+    hs('doorHall', 898, 246, 96, 258, 934, () => 'Go · The hall'),
+  ],
+  boathouse: [
+    hs('star_boat', 868, 454, 24, 24, 850, () => 'Look · Something glints'),
+    hs('lamp', 486, 202, 48, 60, 510, () => (flag('lampLit') ? 'Look · Storm lamp' : 'Light · Storm lamp')),
+    hs('cabin', 578, 376, 194, 96, 662, () => 'Search · The boat cabin'),
+    hs('shelf', 116, 338, 154, 60, 200, () => (has('oil') || flag('wheelOiled') ? 'Look · The shelf' : 'Take · Oil flask')),
+    hs('boat', 338, 464, 514, 90, 470, () => 'Look · The Patience'),
+    hs('doorHall', 30, 302, 92, 268, 112, () => 'Go · The hall'),
+  ],
+  observatory: [
+    hs('star_obs', 688, 536, 24, 24, 680, () => 'Look · Something glints'),
+    hs('ring0', 140, 384, 64, 64, 240, () => 'Turn · Left ring'),
+    hs('ring1', 208, 384, 64, 64, 240, () => 'Turn · Middle ring'),
+    hs('ring2', 276, 384, 64, 64, 240, () => 'Turn · Right ring'),
+    hs('crow', 798, 298, 104, 64, 832, () => 'The crow · Bright-eyed'),
+    hs('hatch', 418, 456, 194, 76, 515, () => (flag('hatchOpen') ? 'Look · The open hatch' : 'Open · Hatch cover')),
+    hs('telescope', 618, 418, 164, 124, 680, () => 'Look · Through the telescope'),
+    hs('doorDown', 26, 336, 90, 234, 110, () => 'Go · Down to the hall'),
+    hs('doorTower', 916, 336, 90, 234, 950, () => (flag('towerOpen') ? 'Go · Signal tower' : 'Open · Tower door')),
+  ],
+  tower: [
+    hs('bracket', 456, 286, 128, 128, 520, () => (flag('lensFitted') ? 'Look · The signal lens' : 'Fit · The lens bracket')),
+    hs('lamp', 650, 324, 56, 72, 640, () => (flag('towerLampLit') ? 'The lamp · Lit' : 'Light · The tower lamp')),
+    hs('bell', 798, 238, 124, 194, 848, () => 'Ring · The fog bell'),
+    hs('dockpath', 878, 458, 124, 110, 928, () => 'Go · Down to the dock'),
+    hs('doorWalkway', 30, 336, 92, 234, 112, () => 'Go · The walkway'),
+  ],
+  dock: [
+    hs('odessa', 298, 428, 70, 134, 288, () => 'Talk · Odessa'),
+    hs('miso', 372, 532, 46, 34, 380, () => 'Miso · Asleep on rope'),
+    hs('crates', 54, 460, 122, 72, 200, () => 'Look · The cargo'),
+    hs('moth', 556, 326, 310, 148, 520, () => 'Look · The Moth, safe home'),
+  ],
+};
 
-export function visibleHotspots(state) {
-  return HOTSPOTS.filter((h) => h.scene === state.scene && (!h.visible || h.visible(state)));
+export function hotspotsFor(scene) {
+  return (HOTSPOTS[scene] || []).filter((h) => {
+    if (h.id.startsWith('star_')) return !S.stars[h.id.slice(5)];
+    // once the safe is open its rings rest; the whole cabinet answers instead
+    if (scene === 'vault' && flag('safeOpen') && /^safe[0-2]$/.test(h.id)) return false;
+    return true;
+  });
 }
 
-export function hotspotAt(state, x, y) {
-  for (const h of visibleHotspots(state)) {
+export function hitTest(scene, x, y) {
+  for (const h of hotspotsFor(scene)) {
     if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
   }
   return null;
 }
 
-export function hotspotCenter(h) {
-  return { x: Math.round(h.x + h.w / 2), y: Math.round(h.y + h.h / 2) };
-}
-
-export function verbLabel(h, state) {
-  // A few labels sharpen with context so the cursor always tells the truth.
-  if (h.id === "toolbox") return state.flags.tookScrewdriver ? "Look · Toolbox" : "Take · Screwdriver";
-  if (h.id === "trapdoor") return state.flags.trapdoorOpen ? "Go · Down to the cellar" : "Use · Cellar trapdoor";
-  if (h.id === "crate") return state.flags.crateOpen ? (state.flags.tookCog ? "Look · Open crate" : "Take · Spare cog") : "Use · Nailed crate";
-  if (h.id === "darkcorner") return state.flags.lanternLit && !state.flags.tookWire ? "Take · Copper wire" : "Look · Dark corner";
-  if (h.id === "bellrope") return state.flags.ropeNew ? "Use · Bell rope" : "Look · Frayed bell rope";
-  if (h.id === "pico") return state.selectedItem === "fish" ? "Give · Dried fish to Pico" : "Look · Pico the cat";
-  if (h.id === "stove") return state.flags.tookMatches ? "Use · Stove and kettle" : "Take · Matches";
-  return h.verb + " · " + h.label;
+export function labelFor(h, selectedItem, itemName) {
+  const base = h.label();
+  if (!selectedItem) return base;
+  const verb = base.split('·')[1] ? base.split('·')[1].trim() : base;
+  return `Use ${itemName} · ${verb}`;
 }
