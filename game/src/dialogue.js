@@ -1,116 +1,196 @@
-// Dialogue: the typewriter box at the foot of the stage, topic menus for
-// Bram and Sela, and the fast-forward that lets a re-reader hurry.
-// A conversation is a queue of [speaker, text] lines; clicking completes
-// the current line's typing, clicking again advances. The » button
-// fast-forwards the rest of the current conversation. Topic menus are real
-// buttons, so the keyboard can drive them too.
+// dialogue.js — the typewriter dialogue engine, Elian's topic tree (he
+// remembers the tea, the cat, the logbook), and Noor's opening exchange.
 
-export class DialoguePlayer {
-  constructor(els, onTopicsChanged) {
-    this.els = els;
-    this.queue = [];
-    this.current = null;
-    this.typed = 0;
-    this.timer = null;
-    this.resolveDone = null;
-    this.skipRest = false;
-    this.onTopicsChanged = onTopicsChanged;
-    this.topicsOpenFor = null;
-  }
+let queue = [];
+let current = null;
+let shownChars = 0;
+let onQueueDone = null;
+let speakerEl = null;
+let textEl = null;
+let topicsEl = null;
 
-  get active() { return this.current !== null || this.queue.length > 0; }
+export function initDialogue() {
+  speakerEl = document.getElementById("speaker");
+  textEl = document.getElementById("dialoguetext");
+  topicsEl = document.getElementById("topics");
+}
 
-  say(lines) {
-    return new Promise((resolve) => {
-      this.queue.push(...lines);
-      this.resolveDone = resolve;
-      this.skipRest = false;
-      if (!this.current) this.nextLine();
-    });
-  }
+export function say(lines, done) {
+  queue = lines.slice();
+  onQueueDone = done || null;
+  nextLine();
+}
 
-  nextLine() {
-    const line = this.queue.shift();
-    if (!line) {
-      this.current = null;
-      this.els.box.hidden = true;
-      const resolve = this.resolveDone;
-      this.resolveDone = null;
-      if (resolve) resolve();
-      return;
+function nextLine() {
+  current = queue.shift() || null;
+  shownChars = 0;
+  if (!current) {
+    if (onQueueDone) {
+      const done = onQueueDone;
+      onQueueDone = null;
+      done();
     }
-    this.current = line;
-    this.typed = 0;
-    const [speaker, text] = line;
-    this.els.box.hidden = false;
-    this.els.speaker.textContent = speaker;
-    this.els.speaker.className = `speaker-${speaker.toLowerCase()}`;
-    this.els.text.textContent = '';
-    if (this.skipRest) { this.finishLine(); return; }
-    clearInterval(this.timer);
-    this.timer = setInterval(() => {
-      this.typed += 2;
-      this.els.text.textContent = text.slice(0, this.typed);
-      if (this.typed >= text.length) clearInterval(this.timer);
-    }, 14);
+    return;
   }
+  speakerEl.textContent = current.who || "";
+  textEl.textContent = "";
+}
 
-  finishLine() {
-    if (!this.current) return;
-    clearInterval(this.timer);
-    this.els.text.textContent = this.current[1];
-    this.typed = this.current[1].length;
-  }
+export function dialogueBusy() {
+  return current !== null;
+}
 
-  advance() {
-    if (!this.current) return false;
-    if (this.typed < this.current[1].length) { this.finishLine(); return true; }
-    this.nextLine();
+// Returns true when the click was consumed by the dialogue.
+export function advanceDialogue() {
+  if (!current) return false;
+  if (shownChars < current.text.length) {
+    shownChars = current.text.length;
+    textEl.textContent = current.text;
     return true;
   }
+  nextLine();
+  return true;
+}
 
-  fastForward() {
-    if (!this.current) return;
-    if (this.typed < this.current[1].length) { this.finishLine(); return; }
-    this.skipRest = true;
-    this.queue = [];
-    this.nextLine();
+export function tickDialogue(dt) {
+  if (!current) return;
+  if (shownChars < current.text.length) {
+    shownChars = Math.min(current.text.length, shownChars + dt * 55);
+    textEl.textContent = current.text.slice(0, Math.floor(shownChars));
   }
+}
 
-  openTopics(npcName, topics, onPick) {
-    this.topicsOpenFor = npcName;
-    this.els.topics.hidden = false;
-    this.els.topicsList.innerHTML = '';
-    for (const topic of topics) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = topic.label;
-      btn.dataset.topic = topic.id;
-      btn.addEventListener('click', async () => {
-        this.closeTopics();
-        await onPick(topic);
-      });
-      this.els.topicsList.appendChild(btn);
-    }
-    const first = this.els.topicsList.querySelector('button');
-    if (first) first.focus();
-    if (this.onTopicsChanged) this.onTopicsChanged(true);
+export function showTopics(topics, onPick) {
+  topicsEl.innerHTML = "";
+  for (const topic of topics) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = topic.label;
+    btn.dataset.topic = topic.id;
+    btn.addEventListener("click", () => {
+      hideTopics();
+      onPick(topic);
+    });
+    topicsEl.appendChild(btn);
   }
+  topicsEl.hidden = false;
+}
 
-  // Arrow-key travel through the open topic menu; Enter is the button's own.
-  moveTopicFocus(delta) {
-    const buttons = [...this.els.topicsList.querySelectorAll('button')];
-    if (buttons.length === 0) return;
-    const at = buttons.indexOf(document.activeElement);
-    const next = buttons[(at + delta + buttons.length) % buttons.length] ?? buttons[0];
-    next.focus();
+export function hideTopics() {
+  topicsEl.hidden = true;
+  topicsEl.innerHTML = "";
+}
+
+export function topicsOpen() {
+  return !topicsEl.hidden;
+}
+
+export const INTRO_LINES = [
+  { who: "Elian", text: "Noor. The clock stopped at eleven forty-seven, and the Petrel is feeling her way in through the fog." },
+  { who: "Noor", text: "Then we mend it, Master. The bell will bring her home." },
+  { who: "Elian", text: "A cracked cog, a rusted bolt, a frayed rope — the whole stubborn tower. Midnight is her deadline, and ours. Start with my toolbox." },
+];
+
+// Elian's topics. He remembers: the tea, the fed cat, the read logbook,
+// the turning gears. Each topic answers differently once its memory lands.
+export function elianTopics(state) {
+  const f = state.flags;
+  const topics = [
+    {
+      id: "clock",
+      label: "Why did the clock stop?",
+      lines: f.gearsTurning
+        ? [
+            { who: "Elian", text: "Listen to that. Forty years I've kept this tower, and the gears still sing when they're true." },
+            { who: "Noor", text: "Only the bell rope left, Master." },
+          ]
+        : [
+            { who: "Elian", text: "A cog cracked in the gear room — I heard it sing, then silence. The bolt that holds it is rusted fast." },
+            { who: "Elian", text: "Oil first, then the wrench. And mind the three dials: the plate above them remembers the order." },
+          ],
+    },
+    {
+      id: "petrel",
+      label: "Tell me about the Petrel.",
+      lines: [
+        { who: "Elian", text: "Winter mail, lamp oil, and my sister's letters. Forty winters she's come through this fog, and never once missed the harbor." },
+        { who: "Noor", text: "She won't miss it tonight either." },
+        { who: "Elian", text: "Not if the tower does its work. Bell or light, she needs one of them by midnight." },
+      ],
+    },
+    {
+      id: "hands",
+      label: "Your hands are shaking.",
+      lines: f.teaGiven
+        ? [
+            { who: "Elian", text: "Warmer now. Your tea did that. Most people never notice an old man's hands." },
+            { who: "Noor", text: "I notice. Now — the tower." },
+          ]
+        : [
+            { who: "Elian", text: "Cold as the harbor, and stiff as the gears. The stove's lit, if a kettle were to find its way there..." },
+            { who: "Noor", text: "Tea. Say no more, Master." },
+          ],
+    },
+  ];
+  if (f.logbookRead) {
+    topics.push({
+      id: "logbook",
+      label: "The logbook's last page...",
+      lines: [
+        { who: "Elian", text: "You read it. 'The bell is for the ships. The light is for the ones who wait.' I wrote that the winter your mother kept this tower." },
+        { who: "Noor", text: "She wrote the page before it. Her hand, then yours." },
+        { who: "Elian", text: "Then tonight, Noor, the next page is yours to write." },
+      ],
+    });
   }
-
-  closeTopics() {
-    this.els.topics.hidden = true;
-    this.topicsOpenFor = null;
-    if (this.onTopicsChanged) this.onTopicsChanged(false);
+  if (f.catFed) {
+    topics.push({
+      id: "pico",
+      label: "Pico looks pleased with himself.",
+      lines: [
+        { who: "Elian", text: "Fed, smug, and already supervising. He'll want a front-row seat at the dawn." },
+        { who: "Noor", text: "He's earned it. So have you." },
+      ],
+    });
   }
+  if (f.ropeNew) {
+    topics.push({
+      id: "rope",
+      label: "The rope is new.",
+      lines: f.ropeReinforced
+        ? [
+            { who: "Elian", text: "Wire-bound splice. Careful work, Noor. That rope will outlast us both." },
+          ]
+        : [
+            { who: "Elian", text: "New rope, honest knot. It will hold the night. Now — bell or light, the choice is yours." },
+          ],
+    });
+  }
+  topics.push({ id: "leave", label: "Back to work.", lines: [{ who: "Elian", text: "Go on, then. The fog won't wait, and neither will midnight." }] });
+  return topics;
+}
 
-  get topicsOpen() { return !this.els.topics.hidden; }
+export function dawnTopics(state) {
+  const f = state.flags;
+  const topics = [
+    {
+      id: "dawn",
+      label: "We did it, Master.",
+      lines: [
+        { who: "Elian", text: state.ending === "bell" ? "She heard the bell clear across the water. The whole harbor woke to it." : "She followed your light like a thread. Not a bell struck, and still she came home." },
+        { who: "Noor", text: "The clock is ticking again. Listen." },
+      ],
+    },
+  ];
+  if (f.logbookRead) {
+    topics.push({
+      id: "page",
+      label: "About the next page...",
+      lines: [
+        { who: "Elian", text: "Write it tonight, while your hands still remember the rope. That's how the tower keeps us." },
+      ],
+    });
+  }
+  topics.push({ id: "leave", label: "Watch the dawn.", lines: [{ who: "Noor", text: "The Petrel is tying up. The mail, the letters — all of it home." }] });
+  return topics;
 }

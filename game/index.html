@@ -1,87 +1,55 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Last Ferry Bell — a point and click crossing</title>
-<link rel="stylesheet" href="style.css">
+<title>The Clockmaker's Last Hour</title>
+<link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<main id="wrap">
-  <header id="titlebar">
-    <h1>The Last Ferry Bell</h1>
-    <p id="subtitle">Three acts and an epilogue: warm your hands, ring the bell, light the way home.</p>
-    <div id="toolbar">
-      <button id="btn-hint" type="button">Hint</button>
-      <button id="btn-hints" type="button">Hints: on</button>
-      <button id="btn-chapters" type="button">Chapters</button>
-      <button id="btn-text" type="button">Text: normal</button>
-      <button id="btn-motion" type="button">Motion: full</button>
-      <button id="btn-sound" type="button">Sound: on</button>
-      <button id="btn-restart" type="button">Restart</button>
+<div id="stage">
+  <header id="topbar">
+    <div id="gametitle">The Clockmaker's Last Hour</div>
+    <div id="objective" role="status">The harbor clock has stopped at 11:47.</div>
+    <div id="topbuttons">
+      <button id="hintbtn" type="button">Hint</button>
+      <button id="mutebtn" type="button">Sound: on</button>
+      <button id="restartbtn" type="button">Restart</button>
     </div>
   </header>
-
-  <section id="stage">
-    <canvas id="game-canvas" width="960" height="540" aria-label="The Last Ferry Bell game scene"></canvas>
-
-    <div id="hover-preview" aria-live="polite"></div>
-    <div id="cursor-badge" aria-hidden="true"></div>
-    <div id="act-card" hidden aria-hidden="true"><span id="act-card-text"></span></div>
-
-    <div id="dialogue" hidden>
-      <div id="dialogue-speaker"></div>
-      <p id="dialogue-text"></p>
-      <div id="dialogue-foot">
-        <span id="dialogue-hint">Click or press Space to continue · » fast-forwards</span>
-        <button id="btn-fastforward" type="button">»</button>
-      </div>
+  <div id="canvaswrap">
+    <canvas id="game" width="960" height="540" aria-label="The Clockmaker's Last Hour: a point and click adventure. Click hotspots to walk and interact; click an inventory item, then a hotspot, to use it."></canvas>
+    <div id="cursorlabel" aria-hidden="true"></div>
+    <div id="choicepanel" hidden>
+      <div id="choicetitle">How should the Petrel find the harbor?</div>
+      <button id="choicebell" type="button">Ring the great bell</button>
+      <button id="choicelight" type="button">Light the harbor lantern instead</button>
     </div>
-
-    <div id="topics" hidden>
-      <p id="topics-label">Ask about…</p>
-      <div id="topics-list"></div>
-      <button id="topics-close" type="button">Back to the night</button>
+    <div id="titlepanel">
+      <div id="titlename">The Clockmaker's Last Hour</div>
+      <p id="titletext">A storm, a stopped clock, and a mail ship feeling her way through the fog. You are Noor, the clockmaker's apprentice. Mend the clock and give the Petrel a way home before midnight.</p>
+      <button id="startbtn" type="button">Begin the night</button>
+      <button id="continuebtn" type="button" hidden>Continue</button>
+      <p id="titlehelp">Click to walk and touch. Click an item, then a place, to use it. Tab and Enter work too.</p>
     </div>
-
-    <div id="chapters-panel" hidden>
-      <h2>Chapters</h2>
-      <p class="panel-note">Bookmarks you have reached stay open. Jumping replays that act with what the night remembers of you.</p>
-      <div id="chapters-list"></div>
-      <button id="chapters-close" type="button">Close</button>
+    <div id="endingpanel" hidden>
+      <div id="endingtitle"></div>
+      <p id="endingtext"></p>
+      <div id="endingechoes"></div>
+      <button id="endingrestart" type="button">Play the night again</button>
     </div>
-
-    <div id="choice-panel" hidden role="group" aria-label="How the night ends">
-      <p id="choice-label">How does the night end?</p>
-      <button id="btn-choice-cross" type="button">Let her go now — both ends lit</button>
-      <button id="btn-choice-stay" type="button">Stay for one last task — light the jetty lamp</button>
-      <p class="panel-note">The ferry will wait for either answer. Arrow keys choose, Enter decides.</p>
-    </div>
-
-    <div id="ending" hidden>
-      <h2 id="ending-title">Home water</h2>
-      <div id="ending-lines"></div>
-      <div id="ending-echoes"></div>
-      <div id="ending-actions">
-        <button id="btn-again" type="button">Play again</button>
-        <button id="btn-ending-chapters" type="button">Chapters</button>
-      </div>
-    </div>
-  </section>
-
-  <section id="inventory-strip" aria-label="Inventory">
-    <span id="inventory-label">Carrying</span>
-    <div id="inventory-items"></div>
-    <span id="inventory-note">Click an item, then click where to use it — or drag it there. Double-click to hurry.</span>
-  </section>
-
-  <footer id="howto">
-    <p>Point and click: click a glowing place to walk there and use it; hover to preview what answers back.
-    Talk to Bram and Sela — they remember what you did, and their conversations go deeper the second time.
-    In Act III the lighthouse door opens on the keepers’ memory room. Stuck for a minute and the night will nudge you.
-    Keys: Tab cycles hotspots, Enter uses the focused one, ←/→ walk, I cycles items, Space advances dialogue, H toggles hints, T enlarges text, M calms motion, 1–4 jump to reached chapters.</p>
-  </footer>
-</main>
-<script type="module" src="src/main.js"></script>
+  </div>
+  <div id="dialoguebar">
+    <div id="speaker"></div>
+    <div id="dialoguetext">Click Begin the night to start.</div>
+    <div id="topics" hidden></div>
+  </div>
+  <div id="inventorybar">
+    <span id="inventorylabel">Satchel</span>
+    <div id="inventory"></div>
+    <div id="selectedlabel"></div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>

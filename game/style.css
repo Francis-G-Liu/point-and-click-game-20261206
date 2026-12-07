@@ -1,153 +1,46 @@
-/* The Last Ferry Bell — page chrome: title, stage overlays, dialogue, inventory. */
-:root {
-  --ink: #e8e4d8;
-  --ink-dim: #b9b2a0;
-  --panel: rgba(16, 20, 34, 0.92);
-  --panel-edge: #4a5578;
-  --accent: #ffc46b;
-  --accent-soft: #ffe3ae;
-  --sela: #f2a7b8;
-  --bram: #9fd0a8;
-  --wren: #a8c8f0;
+/* The Clockmaker's Last Hour — page layout, dialogue and inventory chrome. */
+html, body { margin: 0; padding: 0; background: #0b0e16; color: #e8e2d0; font-family: Georgia, "Times New Roman", serif; }
+#stage { width: 1024px; max-width: 100vw; margin: 0 auto; padding: 8px 12px 12px; box-sizing: border-box; }
+#topbar { display: flex; align-items: center; gap: 14px; padding: 4px 2px 8px; }
+#gametitle { font-size: 19px; letter-spacing: 0.04em; color: #f2d492; white-space: nowrap; }
+#objective { flex: 1; font-size: 14px; font-style: italic; color: #b9c4d6; }
+#topbuttons button, #titlepanel button, #choicepanel button, #endingpanel button {
+  background: #22304d; color: #f2e7c9; border: 1px solid #c9a45c; border-radius: 6px;
+  padding: 6px 12px; font-family: inherit; font-size: 14px; cursor: pointer; margin-left: 6px;
 }
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: #0b0e1a radial-gradient(1200px 600px at 50% -10%, #1c2440 0%, #0b0e1a 60%);
-  color: var(--ink);
-  font-family: Georgia, "Times New Roman", serif;
+#topbuttons button:hover, #titlepanel button:hover, #choicepanel button:hover, #endingpanel button:hover { background: #2f4066; }
+#canvaswrap { position: relative; width: 960px; max-width: 100%; margin: 0 auto; }
+#game { display: block; width: 960px; max-width: 100%; height: auto; border: 2px solid #3a2f1d; border-radius: 6px; background: #101623; cursor: default; }
+#cursorlabel {
+  position: absolute; pointer-events: none; background: rgba(10, 12, 20, 0.88); color: #ffe9a8;
+  border: 1px solid #c9a45c; border-radius: 5px; padding: 3px 8px; font-size: 14px; display: none; z-index: 5;
 }
-#wrap { width: 960px; margin: 0 auto; padding: 10px 0 18px; }
-#titlebar { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding: 2px 4px 8px; }
-#titlebar h1 { font-size: 26px; margin: 0; letter-spacing: 0.04em; color: var(--accent-soft); }
-#subtitle { margin: 0; color: var(--ink-dim); font-style: italic; font-size: 14px; flex: 1 1 320px; }
-#toolbar { display: flex; gap: 6px; }
-button {
-  font-family: inherit; font-size: 13px; color: var(--ink);
-  background: #232c4a; border: 1px solid var(--panel-edge); border-radius: 6px;
-  padding: 5px 10px; cursor: pointer;
+#titlepanel, #choicepanel, #endingpanel {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 520px; max-width: 92%;
+  background: rgba(12, 15, 26, 0.94); border: 2px solid #c9a45c; border-radius: 10px; padding: 22px 26px;
+  text-align: center; z-index: 8; box-shadow: 0 8px 40px rgba(0,0,0,0.6);
 }
-button:hover, button:focus-visible { background: #2e3a61; border-color: var(--accent); outline: none; }
-button:disabled { opacity: 0.45; cursor: default; }
-
-#stage { position: relative; width: 960px; height: 540px; border: 2px solid #333f63; border-radius: 8px; overflow: hidden; background: #10162a; }
-#game-canvas { display: block; width: 960px; height: 540px; cursor: crosshair; }
-#game-canvas.hotspot-hover { cursor: pointer; }
-
-#hover-preview {
-  position: absolute; left: 10px; bottom: 10px; max-width: 560px;
-  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 6px;
-  padding: 5px 10px; font-size: 14px; color: var(--accent-soft);
-  pointer-events: none; opacity: 0; transition: opacity 120ms ease; z-index: 3;
+#titlename, #endingtitle, #choicetitle { font-size: 26px; color: #f2d492; margin-bottom: 10px; }
+#titletext, #endingtext { font-size: 15px; line-height: 1.5; color: #ddd6c2; }
+#titlehelp { font-size: 12px; color: #8fa0b8; margin-top: 12px; }
+#choicepanel button { display: block; width: 100%; margin: 8px 0 0; padding: 10px; font-size: 16px; }
+#endingechoes { text-align: left; font-size: 13px; color: #b9c4d6; margin: 10px 0 14px; line-height: 1.6; }
+#dialoguebar { min-height: 74px; background: #141a2a; border: 1px solid #3a2f1d; border-radius: 6px; padding: 8px 14px; margin-top: 8px; }
+#speaker { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #f2d492; min-height: 16px; }
+#dialoguetext { font-size: 16px; line-height: 1.45; color: #f0ead8; }
+#topics { margin-top: 6px; }
+#topics button {
+  background: #22304d; color: #ffe9a8; border: 1px solid #c9a45c; border-radius: 12px;
+  padding: 3px 10px; font-family: inherit; font-size: 13px; cursor: pointer; margin: 2px 4px 2px 0;
 }
-#hover-preview.visible { opacity: 1; }
-#cursor-badge {
-  position: absolute; width: 26px; height: 26px; margin: -30px 0 0 10px;
-  border-radius: 50%; background: rgba(255, 196, 107, 0.92); color: #20263e;
-  font-size: 15px; font-weight: bold; text-align: center; line-height: 26px;
-  pointer-events: none; opacity: 0; transition: opacity 100ms ease;
-  box-shadow: 0 0 10px rgba(255, 196, 107, 0.7); z-index: 3;
+#topics button:hover { background: #2f4066; }
+#inventorybar { display: flex; align-items: center; gap: 10px; margin-top: 8px; background: #141a2a; border: 1px solid #3a2f1d; border-radius: 6px; padding: 8px 12px; min-height: 52px; }
+#inventorylabel { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #f2d492; }
+#inventory { display: flex; gap: 8px; flex: 1; flex-wrap: wrap; }
+.itemslot {
+  width: 58px; height: 46px; border: 1px solid #5a4a2a; border-radius: 6px; background: #1c2438;
+  color: #e8e2d0; font-family: inherit; font-size: 10px; cursor: pointer; padding: 2px; line-height: 1.15;
 }
-#cursor-badge.visible { opacity: 1; }
-
-/* Act title card: a brief fade between acts, like a chapter heading. */
-#act-card {
-  position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center;
-  background: rgba(6, 8, 18, 0.88); opacity: 0; transition: opacity 420ms ease; pointer-events: none;
-}
-#act-card[hidden] { display: none; }
-#act-card.show { opacity: 1; }
-#act-card-text { font-size: 34px; letter-spacing: 0.08em; color: var(--accent-soft); text-align: center; }
-
-#dialogue {
-  position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4;
-  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 8px;
-  padding: 8px 14px 6px; min-height: 78px;
-}
-#dialogue-speaker { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
-#dialogue-speaker.speaker-wren { color: var(--wren); }
-#dialogue-speaker.speaker-bram { color: var(--bram); }
-#dialogue-speaker.speaker-sela { color: var(--sela); }
-#dialogue-speaker.speaker-narration { color: var(--ink-dim); }
-#dialogue-text { margin: 0; font-size: 17px; line-height: 1.4; min-height: 24px; }
-#dialogue-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
-#dialogue-hint { font-size: 12px; color: var(--ink-dim); font-style: italic; }
-#btn-fastforward { padding: 2px 12px; font-size: 15px; }
-
-#topics, #chapters-panel {
-  position: absolute; right: 12px; top: 12px; width: 320px; z-index: 6;
-  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 8px; padding: 12px;
-}
-
-/* The epilogue's choice: centred, unhurried, impossible to miss. */
-#choice-panel {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: 430px; z-index: 7; text-align: center;
-  background: var(--panel); border: 1px solid var(--accent); border-radius: 10px;
-  padding: 18px 20px 14px; box-shadow: 0 0 34px rgba(255, 196, 107, 0.25);
-}
-#choice-panel[hidden] { display: none; }
-#choice-label { margin: 0 0 12px; font-size: 20px; color: var(--accent-soft); letter-spacing: 0.04em; }
-#choice-panel button { display: block; width: 100%; margin: 0 0 8px; padding: 11px 12px; font-size: 15px; }
-#choice-panel .panel-note { margin: 6px 0 0; }
-
-/* Large text: the reading surfaces grow; the painted stage does not. */
-body.text-large #dialogue-text { font-size: 21px; line-height: 1.5; }
-body.text-large #dialogue-speaker { font-size: 15px; }
-body.text-large #hover-preview { font-size: 17px; }
-body.text-large #topics-list button, body.text-large #chapters-list button { font-size: 17px; padding: 9px 12px; }
-body.text-large #topics-label, body.text-large #chapters-panel h2 { font-size: 18px; }
-body.text-large #choice-label { font-size: 24px; }
-body.text-large #choice-panel button { font-size: 18px; }
-body.text-large #ending-lines p { font-size: 20px; }
-body.text-large #ending-echoes p { font-size: 16px; }
-body.text-large #howto p, body.text-large #inventory-note { font-size: 15px; }
-#topics-label, #chapters-panel h2 { margin: 0 0 8px; font-size: 15px; color: var(--accent-soft); }
-#topics-list, #chapters-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-#topics-list button, #chapters-list button { text-align: left; font-size: 14px; padding: 7px 10px; }
-.panel-note { font-size: 13px; color: var(--ink-dim); margin: 0 0 8px; line-height: 1.4; }
-
-#ending {
-  position: absolute; inset: 0; z-index: 5; background: rgba(8, 10, 22, 0.84);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center; padding: 40px 90px;
-}
-#ending[hidden] { display: none; }
-#ending-title { font-size: 34px; color: var(--accent-soft); margin: 0 0 14px; letter-spacing: 0.05em; }
-#ending-lines p { font-size: 17px; line-height: 1.55; margin: 6px 0; }
-#ending-echoes { margin-top: 14px; border-top: 1px solid var(--panel-edge); padding-top: 10px; }
-#ending-echoes p { font-size: 14px; font-style: italic; color: var(--accent-soft); margin: 4px 0; }
-#ending-actions { margin-top: 18px; display: flex; gap: 8px; }
-
-#inventory-strip {
-  display: flex; align-items: center; gap: 10px; margin-top: 8px;
-  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 8px; padding: 8px 12px 22px;
-}
-#inventory-label { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-dim); }
-#inventory-items { display: flex; gap: 8px; min-height: 46px; align-items: center; flex: 1; }
-.inv-item {
-  width: 46px; height: 46px; border: 1px solid var(--panel-edge); border-radius: 8px;
-  background: #1a2138; display: flex; align-items: center; justify-content: center;
-  cursor: pointer; position: relative; touch-action: none; user-select: none;
-}
-.inv-item:hover { border-color: var(--accent); }
-.inv-item.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 196, 107, 0.45); }
-.inv-item.dragging { opacity: 0.45; }
-.inv-item canvas { width: 38px; height: 38px; pointer-events: none; }
-.inv-item .inv-name {
-  position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%);
-  font-size: 10px; color: var(--ink-dim); white-space: nowrap; pointer-events: none;
-}
-.inv-item .inv-key {
-  position: absolute; top: -6px; right: -6px; width: 15px; height: 15px; border-radius: 50%;
-  background: #232c4a; border: 1px solid var(--panel-edge); color: var(--ink-dim);
-  font-size: 9px; line-height: 15px; text-align: center; pointer-events: none;
-}
-#drag-ghost {
-  position: fixed; width: 46px; height: 46px; z-index: 50; pointer-events: none;
-  border: 1px solid var(--accent); border-radius: 8px; background: rgba(26, 33, 56, 0.92);
-  display: none; align-items: center; justify-content: center;
-}
-#drag-ghost.on { display: flex; }
-#inventory-note { font-size: 12px; color: var(--ink-dim); font-style: italic; }
-#howto p { font-size: 13px; color: var(--ink-dim); line-height: 1.5; margin: 10px 4px 0; }
+.itemslot .itemicon { font-size: 19px; display: block; }
+.itemslot.selected { border-color: #ffd76a; background: #33415f; box-shadow: 0 0 8px rgba(255, 215, 106, 0.5); }
+#selectedlabel { font-size: 13px; color: #ffe9a8; font-style: italic; }
