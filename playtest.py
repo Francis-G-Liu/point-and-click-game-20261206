@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Playtest for The Cartographer's Flood (v8).
+"""Playtest for The Cartographer's Flood (v9).
 
 Serves game/ locally, drives Chromium with real mouse clicks through the
-whole night twice (light ending with every side-quest including the new
-storm-ribbon chain, bell ending on the minimal route without it), asserts
-state at each step, checks the 390px mobile layout, and takes the four
-entry screenshots (cover = the new title screen). Zero page errors and
-zero non-localhost requests are asserted.
+whole night twice (light ending with every side-quest: the storm-ribbon
+chain, the three harbor lanterns, the paper boat, the tide chart, the
+deepening telescope, Odessa's repeat-topic memory and the hall's revisit
+lines; bell ending on the minimal route without any of it), asserts state
+at each step, checks the 390px mobile layout, and takes the four entry
+screenshots (cover = a staged gameplay frame). Zero page errors and zero
+non-localhost requests are asserted.
 """
 import json
 import subprocess
@@ -75,7 +77,33 @@ class Game:
             self.page.wait_for_timeout(160)
         return False
 
+    def flush_revisit(self):
+        """Let a hall revisit line arrive (950ms timer) and click through it."""
+        self.page.wait_for_timeout(1350)
+        self.advance()
+
+    def expect_revisit(self, needle, flag_name, label):
+        """A hall revisit line speaks once per milestone: wait for its words,
+        assert the milestone flag, then click through it."""
+        self.wait_until(lambda: needle in (self.page.text_content("#line") or ""),
+                        12, f"revisit line: {label}")
+        check(f"revisit line: {label}",
+              needle in (self.page.text_content("#line") or "")
+              and bool(self.flags().get(flag_name)))
+        self.advance()
+
+    def hover_hotspot(self, hid):
+        center = self.page.evaluate(f"() => window.__game.hotspotCenter('{hid}')")
+        assert center, f"hotspot {hid} not found in scene {self.scene()}"
+        box = self.page.locator("#game").bounding_box()
+        x = box["x"] + center["x"] / 1024 * box["width"]
+        y = box["y"] + center["y"] / 640 * box["height"]
+        self.page.mouse.move(x, y)
+        self.page.wait_for_timeout(350)
+
     def click_hotspot(self, hid, settle=True):
+        if self.busy():
+            self.advance()
         center = self.page.evaluate(f"() => window.__game.hotspotCenter('{hid}')")
         assert center, f"hotspot {hid} not found in scene {self.scene()}"
         box = self.page.locator("#game").bounding_box()
@@ -151,7 +179,11 @@ def run_cover(page):
     obj = page.text_content("#objective")
     check("objective line states the goal", "Find the 3 lens shards" in obj)
     check("shard progress in top bar", "Shards 0/3" in page.text_content("#shard-progress"))
-    g.shot("1-cover.jpg")
+    chips = page.text_content(".chips") or ""
+    check("title chips promise the lanterns", "18 items" in chips and "3 lanterns to light" in chips)
+    # the cover screenshot itself is staged in run_light_ending: a gameplay
+    # frame with Wren, Odessa, a dialogue line, satchel items and a hotspot
+    # label all visible at once
     page.set_viewport_size({"width": 1024, "height": 784})
 
 
@@ -187,12 +219,29 @@ def run_light_ending(page):
     g.click_hotspot("star_hall")
     check("hall star found", g.state()["stars"].get("hall") is True)
 
+    # a dark harbor lantern without matches refuses, and names its price
+    g.click_hotspot("lantern", settle=False)
+    g.wait_until(lambda: "wants a match" in (page.text_content("#line") or ""), 10, "dark-lantern refusal types out")
+    check("dark lantern refuses without matches",
+          "wants a match" in (page.text_content("#line") or "") and not g.flags().get("lanternHall"))
+    g.advance()
+
     g.click_hotspot("table")
     check("copper key taken", "copperkey" in g.inventory())
 
     g.click_hotspot("drawer")
     check("drawer opened", g.flags().get("drawerOpen"))
     check("matches + fish taken", "matches" in g.inventory() and "fish" in g.inventory())
+
+    # the lantern chain begins: light the hall's harbor lantern
+    g.click_item("matches")
+    g.click_hotspot("lantern")
+    check("hall harbor lantern lit (1 of 3)", g.flags().get("lanternHall"))
+    g.click_item("matches")
+    g.click_hotspot("lantern", settle=False)
+    g.wait_until(lambda: "Already lit" in (page.text_content("#line") or ""), 10, "lit-lantern refusal types out")
+    check("relighting a lit lantern refuses gracefully", "Already lit" in (page.text_content("#line") or ""))
+    g.advance()
 
     g.click_item("fish")
     g.click_hotspot("miso")
@@ -203,12 +252,59 @@ def run_light_ending(page):
 
     g.click_hotspot("odessa", settle=False)
     g.advance()
+    # cover screenshot: Wren + Odessa + Miso in frame, dialogue open, satchel
+    # holding key/matches/tea, hall lantern lit, storm-glass label showing
+    page.set_viewport_size({"width": 1024, "height": 920})
+    page.wait_for_timeout(500)
+    # mid-conversation the cursor still names what answers back
+    g.hover_hotspot("lantern")
+    mid_label = page.text_content("#cursor-label") or ""
+    check("cursor names hotspots mid-dialogue",
+          g.busy() and "Harbor lantern" in mid_label)
+    g.hover_hotspot("stormglass")
+    check("cover: dialogue line visible", page.locator("#dialogue:not([hidden])").count() == 1)
+    check("cover: satchel holds 2+ objects", len(g.inventory()) >= 2)
+    label = page.text_content("#cursor-label") or ""
+    check("cover: hotspot label speaks", "storm glass" in label)
+    g.shot("1-cover.jpg")
+    page.set_viewport_size({"width": 1024, "height": 784})
+    page.wait_for_timeout(300)
+
+    # Odessa remembers being asked twice: the Moth topic changes its answer
+    g.click_topic("Tell me about the Moth")
+    g.advance()
+    check("Moth topic, first telling", g.flags().get("toldMoth"))
+    g.click_topic("Tell me about the Moth")
+    g.wait_until(lambda: "dramatic" in (page.text_content("#line") or ""), 10, "Moth repeat line types out")
+    check("Moth topic, second telling differs", "dramatic" in (page.text_content("#line") or ""))
+    g.advance()
+
     g.click_topic("Where did the shards fall?")
     g.advance()
     check("shard locations learned", g.flags().get("knowsShards"))
     page.wait_for_selector("#panel-choice:not([hidden])")
     g.click_choice("a")  # save the charts
     check("mid-night choice: maps", g.state()["choice"] == "maps")
+    g.click_topic("About the vault safe")
+    g.advance()
+    g.click_topic("About the vault safe")
+    g.wait_until(lambda: "not changed its mind" in (page.text_content("#line") or ""), 10, "safe repeat line types out")
+    check("safe topic, second telling differs", "not changed its mind" in (page.text_content("#line") or ""))
+    g.advance()
+    g.click_topic("About the drowned stair")
+    g.advance()
+    check("sluice topic, first telling", g.flags().get("toldSluice"))
+    g.click_topic("About the drowned stair")
+    g.wait_until(lambda: "not complicated" in (page.text_content("#line") or ""), 10, "sluice repeat line types out")
+    check("sluice topic, second telling differs", "not complicated" in (page.text_content("#line") or ""))
+    g.advance()
+    g.click_topic("About the star rings")
+    g.advance()
+    check("rings topic, first telling", g.flags().get("toldRings"))
+    g.click_topic("About the star rings")
+    g.wait_until(lambda: "load-bearing" in (page.text_content("#line") or ""), 10, "rings repeat line types out")
+    check("rings topic, second telling differs", "load-bearing" in (page.text_content("#line") or ""))
+    g.advance()
     g.click_topic("I made you tea")
     g.advance()
     check("tea given to Odessa", g.state()["memories"].get("tea") is True)
@@ -221,6 +317,8 @@ def run_light_ending(page):
     check("scene title card names the vault",
           page.evaluate("() => window.__game.sceneTitle()") == "The Map Vault")
     g.click_hotspot("star_vault")
+    g.click_hotspot("tidechart")
+    check("tide chart read", g.state()["memories"].get("tideChart") is True)
     g.click_hotspot("chartwall")
     check("chart read + taken", g.flags().get("chartRead") and "chart" in g.inventory())
     solve_safe(g)
@@ -228,12 +326,18 @@ def run_light_ending(page):
     g.click_hotspot("safe")
     check("shard I + frame taken", "shard1" in g.inventory() and "frame" in g.inventory())
     check("shard progress 1/3", "Shards 1/3" in page.text_content("#shard-progress"))
+    # the tide chart, reread with the safe open, has a new thing to say
+    g.click_hotspot("tidechart", settle=False)
+    g.wait_until(lambda: "smugger" in (page.text_content("#line") or ""), 10, "tide chart reread types out")
+    check("tide chart reread after safe differs", "smugger" in (page.text_content("#line") or ""))
+    g.advance()
     g.click_hotspot("logdesk")
     check("flood log read", g.state()["memories"].get("readLog") is True)
     g.shot("2-vault.jpg")
 
     g.click_hotspot("doorHall")
     g.wait_until(lambda: g.scene() == "hall", 10, "back to hall")
+    g.expect_revisit("One shard found", "revisitShard", "Odessa marks the first shard")
 
     g.click_hotspot("doorBoat")
     g.wait_until(lambda: g.scene() == "boathouse", 10, "enter boathouse")
@@ -255,12 +359,25 @@ def run_light_ending(page):
     g.wait_until(lambda: g.scene() == "hall", 10, "hall again")
     g.click_hotspot("doorStair")
     g.wait_until(lambda: g.scene() == "stair", 10, "enter stair")
+    g.click_hotspot("boat")
+    check("paper boat seen afloat", g.state()["memories"].get("boatSeen") is True
+          and "paperboat" not in g.inventory())
+    g.click_item("matches")
+    g.click_hotspot("lantern")
+    check("stair harbor lantern lit (2 of 3)", g.flags().get("lanternStair"))
     g.click_hotspot("cabinet")
     check("submerged cabinet refuses", not g.flags().get("cabinetOpen"))
     g.click_hotspot("wheel")
     check("wheel oiled", g.flags().get("wheelOiled"))
     g.click_hotspot("wheel")
     check("stair drained", g.flags().get("drained"))
+    g.click_hotspot("boat")
+    check("paper boat rescued", "paperboat" in g.inventory() and g.flags().get("boatTaken"))
+    g.click_item("matches")
+    g.click_hotspot("boat", settle=False)
+    g.wait_until(lambda: "little admiral" in (page.text_content("#line") or ""), 10, "boat arson refusal types out")
+    check("matches on the paper boat refuse", "Absolutely not" in (page.text_content("#line") or ""))
+    g.advance()
     g.click_hotspot("star_stair")
     g.click_hotspot("cabinet")
     check("shard II + wrench taken", "shard2" in g.inventory() and "wrench" in g.inventory())
@@ -271,8 +388,25 @@ def run_light_ending(page):
 
     g.click_hotspot("doorHall")
     g.wait_until(lambda: g.scene() == "hall", 10, "hall for ladder")
+    g.expect_revisit("warm in my satchel", "revisitLens", "the whole lens comes home")
     g.click_hotspot("ladder")
     g.wait_until(lambda: g.scene() == "observatory", 10, "enter observatory")
+    # the telescope deepens: three views, three different nights in one tube
+    g.click_hotspot("telescope", settle=False)
+    g.wait_until(lambda: "small and stubborn" in (page.text_content("#line") or ""), 10, "telescope view 1 types out")
+    check("telescope view 1: the Moth", "small and stubborn" in (page.text_content("#line") or "")
+          and g.flags().get("telescopeViews") == 1)
+    g.advance()
+    g.click_hotspot("telescope", settle=False)
+    g.wait_until(lambda: "Whale constellation, faint" in (page.text_content("#line") or ""), 10, "telescope view 2 types out")
+    check("telescope view 2: the Whale", "Whale constellation, faint" in (page.text_content("#line") or "")
+          and g.flags().get("telescopeViews") == 2)
+    g.advance()
+    g.click_hotspot("telescope", settle=False)
+    g.wait_until(lambda: "holding her line" in (page.text_content("#line") or ""), 10, "telescope view 3 types out")
+    check("telescope view 3: the reef line", "holding her line" in (page.text_content("#line") or "")
+          and g.flags().get("telescopeViews") == 3)
+    g.advance()
     g.click_hotspot("ring0")
     check("rings refuse before hatch", not g.flags().get("ringsSet"))
     g.click_hotspot("hatch")
@@ -284,6 +418,12 @@ def run_light_ending(page):
     g.click_hotspot("star_obs")
     check("all five stars", len(g.state()["stars"]) == 5)
 
+    # the third lantern: the whole harbor lit, and Odessa will know
+    g.click_item("matches")
+    g.click_hotspot("lantern")
+    check("roof harbor lantern lit (3 of 3)",
+          g.flags().get("lanternRoof") and g.state()["memories"].get("lanterns") is True)
+
     # the ribbon payoff: tie it to the vane, watch it fly
     g.click_item("ribbon")
     g.click_hotspot("vane")
@@ -292,6 +432,27 @@ def run_light_ending(page):
           and g.state()["memories"].get("ribbon") is True)
     g.click_hotspot("vane")
     check("vane still flies the ribbon", g.flags().get("ribbonFlown"))
+    # rings set + ribbon flown: the telescope's fourth view blazes
+    g.click_hotspot("telescope", settle=False)
+    g.wait_until(lambda: "blazing now" in (page.text_content("#line") or ""), 10, "telescope view 4 types out")
+    check("telescope view 4: rings and ribbon", "blazing now" in (page.text_content("#line") or ""))
+    g.advance()
+
+    # down to Odessa: three lanterns earn a greeting and a topic of their own
+    g.click_hotspot("doorDown")
+    g.wait_until(lambda: g.scene() == "hall", 10, "hall for Odessa")
+    g.click_hotspot("odessa", settle=False)
+    g.wait_until(lambda: "lanterns burning" in (page.text_content("#line") or ""), 10, "lantern greeting types out")
+    check("Odessa greets the lit harbor", "lanterns burning" in (page.text_content("#line") or ""))
+    g.advance()
+    g.click_topic("The three lanterns are lit")
+    g.wait_until(lambda: "counted them" in (page.text_content("#line") or ""), 10, "lantern topic types out")
+    check("Odessa lantern topic", "counted them" in (page.text_content("#line") or ""))
+    g.advance()
+    g.click_topic("Back to work")
+    g.advance()
+    g.click_hotspot("ladder")
+    g.wait_until(lambda: g.scene() == "observatory", 10, "observatory again")
 
     g.click_hotspot("doorTower")
     g.wait_until(lambda: g.scene() == "tower", 10, "enter tower")
@@ -321,6 +482,9 @@ def run_light_ending(page):
     check("ending remembers tea", "teacup" in body)
     check("ending remembers charts choice", "forty years of coastlines" in body)
     check("ending remembers the storm ribbon", "red ribbon still flies" in body)
+    check("ending remembers the three lanterns", "three harbor lanterns burned" in body)
+    check("ending remembers the paper boat", "paperclips" in body)
+    check("ending remembers the tide chart", "chart said it would" in body)
 
 
 def run_bell_ending(page):
@@ -355,6 +519,7 @@ def run_bell_ending(page):
     g.click_hotspot("safe")
     g.click_hotspot("doorHall")
     g.wait_until(lambda: g.scene() == "hall", 10, "hall")
+    g.flush_revisit()  # the first-shard revisit line speaks here too
     g.click_hotspot("doorBoat")
     g.wait_until(lambda: g.scene() == "boathouse", 10, "boathouse")
     g.click_hotspot("lamp")
@@ -370,6 +535,7 @@ def run_bell_ending(page):
     combine_lens(g)
     g.click_hotspot("doorHall")
     g.wait_until(lambda: g.scene() == "hall", 10, "hall")
+    g.flush_revisit()  # the whole-lens revisit line speaks here too
     g.click_hotspot("ladder")
     g.wait_until(lambda: g.scene() == "observatory", 10, "observatory")
     g.click_hotspot("vane")
@@ -401,6 +567,13 @@ def run_bell_ending(page):
     check("bell ending remembers lamps choice", "redrawn" in body)
     check("bell ending without ribbon chain has no ribbon payoff",
           "red ribbon" not in body and not g.flags().get("ribbonFlown"))
+    check("bell ending without lanterns has no lantern payoff",
+          "harbor lanterns burned" not in body
+          and not g.flags().get("lanternHall") and not g.flags().get("lanternStair")
+          and not g.flags().get("lanternRoof"))
+    check("bell ending without the boat has no boat payoff",
+          "paperclips" not in body and "paperboat" not in g.inventory()
+          and not g.state()["memories"].get("tideChart"))
 
 
 def run_mobile(browser, errors, external):

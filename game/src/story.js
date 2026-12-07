@@ -4,6 +4,7 @@
 import { S, has, give, take, flag, setFlag, starCount } from './state.js';
 import { say, sayLines, hideDialogue, showTopics, showChoice, showEnding } from './dialogue.js';
 import { sfx } from './audio.js';
+import { interactSidequest, odessaLanternConversation, dawnSidequestLines } from './sidequests.js';
 
 // main.js fills these in: scene changes and UI refresh live there.
 export const hooks = {
@@ -38,6 +39,13 @@ const ITEM_REFUSALS = {
   'ribbon:bell': 'The bell wants a rope and a strong arm. The ribbon wants the wind. Different ceremonies.',
   'ribbon:stove': 'Red silk and open flame. Odessa would rise from her chair for that one.',
   'ribbon:odessa': 'Odessa would keep it safe and dry, which is kind — but ribbons are for flying, not filing.',
+  'oil:lantern': 'The lantern burns lamp oil already, in the proper place, at the proper rate. Pouring more on it is arson with extra steps.',
+  'wrench:bell': 'The bell has rung for thirty years without a wrench’s opinion. It wants a rope and a strong arm.',
+  'fish:crow': 'The crow looks at the fish, then at Miso’s window, then back at me. Even she knows whose fish this is.',
+  'chart:telescope': 'The chart shows the coast; the telescope shows the fog. Tonight I need the second to forgive the first.',
+  'oil:vane': 'The vane turns freely and prefers it that way. Oil is for rusted things, and the wind is not rusted.',
+  // matches on a boat is answered per boat (paper boat in sidequests.js,
+  // the Patience below) — the two vessels refuse differently
 };
 
 export async function combineItems(a, b) {
@@ -67,6 +75,9 @@ export async function combineItems(a, b) {
   }
   if (pair === 'fish+matches') { await refuse(ITEM_REFUSALS['matches:fish']); return; }
   if (pair === 'matches+oil') { await refuse(ITEM_REFUSALS['matches:oil']); return; }
+  if (pair === 'matches+ribbon') { await refuse('Red silk and open flame. Odessa would rise from her chair for that one.'); return; }
+  if (pair === 'fish+oil') { await refuse('Miso likes her fish plain. The oil has a sluice wheel to save.'); return; }
+  if (pair === 'paperboat+ribbon') { await refuse('A ribbon sail for the little admiral? Tempting — but she has earned her rest, and the vane has seniority.'); return; }
   await refuse('Those two have nothing to say to each other.');
 }
 
@@ -83,6 +94,7 @@ async function odessaConversation() {
     if (S.memories.fedCat) topics.push({ id: 'miso', label: 'Miso sends regards' });
     if (flag('ribbonFlown')) topics.push({ id: 'ribbon', label: 'The red ribbon is flying' });
     else if (has('ribbon')) topics.push({ id: 'ribbon', label: 'About this red ribbon' });
+    if (S.memories.lanterns) topics.push({ id: 'lanterns', label: 'The three lanterns are lit' });
     topics.push({ id: 'moth', label: 'Tell me about the Moth' });
     topics.push({ id: 'leave', label: 'Back to work' });
     const pick = await showTopics(topics);
@@ -114,15 +126,34 @@ async function odessaConversation() {
       continue;
     }
     if (pick === 'safe') {
-      await say(O, 'The safe remembers the chart order: Whale, Gull, Anchor. Read the chart on the vault wall if the marks slip your mind — then turn the rings top to bottom.');
+      if (flag('toldSafe')) {
+        await say(O, 'Whale, Gull, Anchor, top to bottom — the safe has not changed its mind since you last asked, Wren. Neither have I.');
+      } else {
+        setFlag('toldSafe');
+        await say(O, 'The safe remembers the chart order: Whale, Gull, Anchor. Read the chart on the vault wall if the marks slip your mind — then turn the rings top to bottom.');
+      }
       continue;
     }
     if (pick === 'sluice') {
-      await say(O, 'The sluice wheel rusted shut in the flood of ’09. Oil first, then muscle. There’s a flask in the boathouse — you’ll want the lamp lit to find anything in there.');
+      if (flag('toldSluice')) {
+        await say(O, 'Oil, then muscle. The wheel is old, not complicated. And light the stair lantern while you are down there — the Moth counts every light.');
+      } else {
+        setFlag('toldSluice');
+        await say(O, 'The sluice wheel rusted shut in the flood of ’09. Oil first, then muscle. There’s a flask in the boathouse — you’ll want the lamp lit to find anything in there.');
+      }
       continue;
     }
     if (pick === 'rings') {
-      await say(O, 'The star rings on the roof turn to the same order as the safe — Whale, Gull, Anchor, left to right. But the hatch cover must come off first; the mechanism sleeps under it. And mind the crow. She collects bright things.');
+      if (flag('toldRings')) {
+        await say(O, 'Whale, Gull, Anchor, left to right — and the crow is still collecting bright things. Some facts are load-bearing, Wren.');
+      } else {
+        setFlag('toldRings');
+        await say(O, 'The star rings on the roof turn to the same order as the safe — Whale, Gull, Anchor, left to right. But the hatch cover must come off first; the mechanism sleeps under it. And mind the crow. She collects bright things.');
+      }
+      continue;
+    }
+    if (pick === 'lanterns') {
+      await odessaLanternConversation();
       continue;
     }
     if (pick === 'tea') {
@@ -152,7 +183,12 @@ async function odessaConversation() {
       continue;
     }
     if (pick === 'moth') {
-      await say(O, 'The Moth has run the dawn crossing for thirty years. Captain Ilya steers by our light and our bell both. Give her either one tonight, and she’ll thread the fog like a needle.');
+      if (flag('toldMoth')) {
+        await say(O, 'Thirty years I have watched her lights swing in that fog. She has never once been lost — only, occasionally, dramatic. Bring her home, Wren.');
+      } else {
+        setFlag('toldMoth');
+        await say(O, 'The Moth has run the dawn crossing for thirty years. Captain Ilya steers by our light and our bell both. Give her either one tonight, and she’ll thread the fog like a needle.');
+      }
       continue;
     }
   }
@@ -162,7 +198,9 @@ async function odessaConversation() {
 
 function odessaGreeting() {
   if (S.ending) return 'It is done, then. Come — the dock, before the light goes ordinary.';
+  if (flag('lensDone') && S.memories.lanterns) return 'Whole. I can see it in your face before I see it in your hands — and three lanterns burning besides. Up the tower with it, Wren. The Moth will find us by your light as much as by the tower’s.';
   if (flag('lensDone')) return 'Whole. I can see it in your face before I see it in your hands. Up the tower with it, Wren.';
+  if (S.memories.lanterns) return 'Three lanterns burning, and the hall looks almost cheerful. The Moth will find us by your light as much as by the tower’s. What else?';
   if (flag('safeOpen')) return 'One shard found. The night is young and the water is rude. What else?';
   if (flag('knowsShards')) return 'Safe, stair, boat. Mind the water on the stair — it bites ankles.';
   return 'Wren. Thank the tide you’re here. The tower lens is in pieces and the Moth is out in that fog.';
@@ -208,6 +246,8 @@ export async function dawnSequence() {
   if (S.memories.fedCat) lines.push([O, 'Miso has adopted you, by the way. There is no appeal process.']);
   if (S.memories.readLog) lines.push([W, 'The log said the lens broke once before, in ’09. It said: “someone always mends it.”']);
   if (S.memories.ribbon) lines.push([O, 'And Ilya has your red ribbon on the mast, Wren. He says the wind turned the moment it flew. Sailors. Sentimental as archivists, every one.']);
+  const side = dawnSidequestLines();
+  for (const line of side.dialogue) lines.push(line);
   lines.push([O, 'The Moth is in. The light is yours now, cartographer. Draw tonight’s coast the way it deserves.']);
   await sayLines(lines);
   const stars = starCount();
@@ -224,6 +264,7 @@ export async function dawnSequence() {
   if (S.memories.ribbon) paragraphs.push('The red ribbon still flies from the Moth’s mast. Ilya refuses to take it down; he says the wind knows the way home now, and so does he.');
   if (stars === 5) paragraphs.push('And in your satchel: five brass stars, every one the archive hid. Odessa pretended not to be impressed. She was.');
   else if (stars > 0) paragraphs.push(`In your satchel, ${stars} brass star${stars === 1 ? '' : 's'} — the archive hides five, for apprentices who look twice.`);
+  for (const p of side.paragraphs) paragraphs.push(p);
   paragraphs.push('The lens turns on, every night after. Some nights, Wren swears it hums.');
   showEnding(S.ending === 'bell' ? 'Dawn — the Bell Ending' : 'Dawn — the Light Ending', paragraphs);
   S.done = true;
@@ -249,6 +290,9 @@ export async function interact(scene, id, item) {
     }
     return;
   }
+
+  // the night's optional kindnesses live in sidequests.js
+  if (await interactSidequest(scene, id, item)) return;
 
   switch (key) {
     // ---------- HALL ----------
@@ -428,6 +472,7 @@ export async function interact(scene, id, item) {
       break;
     }
     case 'boathouse:boat': {
+      if (item === 'matches') { await refuse('Absolutely not. The Patience has survived thirty years of harbor weather; she will not be retired by arson.'); return; }
       await say(W, 'The Patience. She has carried charts, cats, and once — Odessa swears — a piano. Tonight she carries the third shard’s secret, in her cabin.');
       break;
     }
@@ -501,10 +546,6 @@ export async function interact(scene, id, item) {
       }
       break;
     }
-    case 'observatory:telescope': {
-      await say(W, 'Through the telescope: fog, rain, and the Moth’s lights, small and stubborn. Hold on, Ilya. The tower is nearly ready to speak.');
-      break;
-    }
     case 'observatory:doorDown': hooks.gotoScene('hall'); return;
     case 'observatory:doorTower': {
       if (flag('towerOpen')) { hooks.gotoScene('tower'); return; }
@@ -568,7 +609,11 @@ export async function interact(scene, id, item) {
 
     // ---------- DOCK ----------
     case 'dock:odessa': {
-      await say(O, 'Cartographer. The Moth is in, the lens is lit, and the archive stands. Draw tonight’s coast the way it deserves — I shall be watching over your shoulder, as is traditional.');
+      if (S.memories.lanterns) {
+        await say(O, 'Cartographer. The Moth is in, the lens is lit, and your lanterns are still burning. Draw tonight’s coast the way it deserves — I shall be watching over your shoulder, as is traditional.');
+      } else {
+        await say(O, 'Cartographer. The Moth is in, the lens is lit, and the archive stands. Draw tonight’s coast the way it deserves — I shall be watching over your shoulder, as is traditional.');
+      }
       break;
     }
     case 'dock:miso': {

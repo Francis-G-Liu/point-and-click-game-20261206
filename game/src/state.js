@@ -19,6 +19,7 @@ export const ITEMS = {
   lamp:      { name: 'Storm lamp', glyph: '🏮', blurb: 'Lit, and steady in the wind.' },
   tea:       { name: 'Cup of tea', glyph: '🍵', blurb: 'Strong enough to stand a spoon in.' },
   ribbon:    { name: 'Signal ribbon', glyph: '🎀', blurb: 'A red signal ribbon. Sailors fly them when the wind turns for home.' },
+  paperboat: { name: 'Paper boat', glyph: '⛵', blurb: 'Folded in 1909, launched on a flood, retired with honors.' },
 };
 
 // Where Wren is, in words a title card can announce on arrival.
@@ -81,7 +82,7 @@ export const OBJECTIVES = [
     hints: ['Odessa stocks storm supplies somewhere low, in this room.',
       'The drawer under the map table wants the copper key.',
       'Select the copper key in your satchel, then click the drawer.'],
-    side: 'The fish inside is for Miso. The matches are for darker rooms.',
+    side: 'The fish inside is for Miso. The matches light darker rooms — and the three harbor lanterns (hall, stair, roof), if you want the Moth to have every light.',
     pulse: ['hall', 'drawer'] },
   { id: 'odessa', text: 'Ask Odessa where the lens shards fell.',
     hints: ['Someone in this room heard the lens break. Ask her.',
@@ -93,7 +94,7 @@ export const OBJECTIVES = [
     hints: ['The vault safe answers to marks drawn on a wall nearby.',
       'Read the master chart on the vault wall; note the order of its three marks.',
       'Go through the VAULT door (right of the hall) and click the chart on the wall.'],
-    side: 'The desk in the vault holds the flood log. Odessa remembers who reads it.',
+    side: 'The desk in the vault holds the flood log, and the tide chart beside the safe says the water falls before dawn. Odessa remembers who reads.',
     pulse: ['vault', 'chartwall'] },
   { id: 'safe', text: 'Open the vault safe: Whale, Gull, Anchor.',
     hints: ['Three rings, three chart marks. The chart gave you the order.',
@@ -117,7 +118,7 @@ export const OBJECTIVES = [
     hints: ['The sluice wheel is rusted solid. Rust fears exactly one thing you are carrying.',
       'Oil the sluice wheel first; only then will muscle turn it.',
       'Select the oil flask and click the sluice wheel, then click the wheel a second time to drain the stair.'],
-    side: 'Draining the stair is the night’s loudest moment. Enjoy it.',
+    side: 'Draining the stair is the night’s loudest moment. Enjoy it — and mind the paper boat riding the flood. It has plans.',
     pulse: ['stair', 'wheel'] },
   { id: 'cabinet', text: 'The water is down. The drowned cabinet can open now.',
     hints: ['The cabinet under the stair kept its contents dry-ish, behind an archive lock.',
@@ -129,7 +130,7 @@ export const OBJECTIVES = [
     hints: ['On the roof, something sleeps under a bolted cover.',
       'The wrench from the cabinet fits the observatory hatch bolts.',
       'Climb the ladder to the observatory, select the wrench, then click the hatch cover.'],
-    side: 'The weather vane up there is bare. Sailors tie red ribbons to bare vanes, for luck.',
+    side: 'The weather vane up there is bare, and so is the roof’s harbor lantern. Sailors tie red ribbons to bare vanes, for luck; lanterns they simply light.',
     pulse: ['observatory', 'hatch'] },
   { id: 'rings', text: 'Turn the star rings to the chart’s order: Whale, Gull, Anchor.',
     hints: ['The rings want the same order the chart taught you in the vault.',
@@ -159,7 +160,7 @@ export const OBJECTIVES = [
     hints: ['The ferry is coming in. Odessa will be on the dock.',
       'Take the path down from the tower to the dock.',
       'Click the dock path at the foot of the tower.'],
-    side: 'Odessa will recount the night — the tea, the cat, the log, the ribbon, the stars.',
+    side: 'Odessa will recount the night — the tea, the cat, the log, the ribbon, the lanterns, the stars.',
     pulse: ['tower', 'dockpath'] },
 ];
 
@@ -183,7 +184,7 @@ export function currentObjective() {
 }
 
 // ---- save / load (localStorage, best-effort) ----
-const SAVE_KEY = 'cartographers-flood-save-v8';
+const SAVE_KEY = 'cartographers-flood-save-v9';
 export function saveGame() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* private mode */ }
 }

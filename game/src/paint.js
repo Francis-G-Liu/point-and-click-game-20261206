@@ -291,6 +291,65 @@ export function drawRibbon(ctx, x, y, t, length = 110, dir = 1) {
   ctx.restore();
 }
 
+// A harbor lantern on its bracket: dark glass until Wren lights it, then a
+// steady flame, a halo, and a pool of light thrown down onto whatever is
+// below (floorboards, floodwater, roof stone).
+export function drawLantern(ctx, x, y, lit, t) {
+  // bracket arm reaching in from the left
+  ctx.strokeStyle = '#232a36'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x - 26, y - 30); ctx.lineTo(x, y - 30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 26, y - 30); ctx.lineTo(x - 26, y - 12); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, y - 30); ctx.lineTo(x, y - 22); ctx.stroke();
+  // cap and cage
+  ctx.fillStyle = '#2c2c34';
+  ctx.beginPath(); ctx.moveTo(x - 13, y - 14); ctx.lineTo(x, y - 24); ctx.lineTo(x + 13, y - 14); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = lit ? 'rgba(255,214,130,0.92)' : 'rgba(90,104,128,0.55)';
+  roundedRect(ctx, x - 10, y - 14, 20, 26, 3); ctx.fill();
+  ctx.strokeStyle = '#1c222e'; ctx.lineWidth = 2.4;
+  roundedRect(ctx, x - 10, y - 14, 20, 26, 3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 12); ctx.stroke();
+  ctx.fillStyle = '#2c2c34'; ctx.fillRect(x - 12, y + 12, 24, 4);
+  if (lit) {
+    const flick = Math.sin(t * 9 + x) * 1.6;
+    ctx.fillStyle = '#fff3c9';
+    ctx.beginPath(); ctx.ellipse(x, y + 1, 3.6, 6.5 + flick * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffb85c';
+    ctx.beginPath(); ctx.ellipse(x, y + 4, 2.2, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+    glow(ctx, x, y, 120, 'rgba(255,205,110,0.55)', 0.55 + Math.sin(t * 7 + x) * 0.07);
+    // light pool below
+    ctx.fillStyle = 'rgba(255,205,110,0.13)';
+    ctx.beginPath(); ctx.ellipse(x, y + 118, 64, 12, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = 'rgba(200,215,235,0.35)';
+    ctx.fillRect(x - 6, y - 10, 3, 16);
+  }
+}
+
+// A folded paper boat: afloat and bobbing before the stair drains, resting
+// on a wet step after. Small, white, and stubbornly unsunk.
+export function drawPaperBoat(ctx, x, y, t, resting) {
+  const bob = resting ? 0 : Math.sin(t * 2.2 + x * 0.05) * 2.4;
+  const tilt = resting ? 0.08 : Math.sin(t * 1.8 + x * 0.05) * 0.07;
+  ctx.save();
+  ctx.translate(x, y + bob); ctx.rotate(tilt);
+  ctx.fillStyle = '#e8e2d2';
+  ctx.beginPath();
+  ctx.moveTo(-16, 4); ctx.lineTo(16, 4); ctx.lineTo(9, 12); ctx.lineTo(-9, 12);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f4eedd';
+  ctx.beginPath();
+  ctx.moveTo(0, -10); ctx.lineTo(9, 4); ctx.lineTo(-9, 4);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,105,70,0.6)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(0, 4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-16, 4); ctx.lineTo(16, 4); ctx.stroke();
+  ctx.restore();
+  if (!resting) {
+    ctx.strokeStyle = 'rgba(200,225,255,0.4)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(x, y + 15, 20 + Math.sin(t * 2.2) * 2, 3.4, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
 // Gulls circling a point of light, dawn or lamplight.
 export function drawGulls(ctx, cx, cy, t, count = 3, radius = 90) {
   ctx.save();

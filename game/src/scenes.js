@@ -1,7 +1,7 @@
 // scenes.js — seven painted places, each drawn from the state of the night:
 // water rises and falls, lamps kindle, the safe swings open, dawn arrives.
 
-import { W, H, FLOOR, glow, roundedRect, drawOdessa, drawCat, drawCrow, drawMark, drawStar, drawRain, drawFog, lightningAt, drawRibbon, drawGulls } from './paint.js';
+import { W, H, FLOOR, glow, roundedRect, drawOdessa, drawCat, drawCrow, drawMark, drawStar, drawRain, drawFog, lightningAt, drawRibbon, drawGulls, drawLantern, drawPaperBoat } from './paint.js';
 import { S, flag } from './state.js';
 
 function wall(ctx, top, bottom) {
@@ -101,6 +101,10 @@ export function drawHall(ctx, t) {
     const sx = 392 + i * 32;
     ctx.fillRect(sx, 88, 15, 32); ctx.fillRect(sx + 6, 158, 15, 32);
   }
+  // the hall's harbor lantern, hanging by the window — dark until lit
+  drawLantern(ctx, 452, 198, flag('lanternHall'), t);
+  ctx.fillStyle = '#e8e2d2'; ctx.font = '600 10.5px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('HARBOR LANTERN', 452, 238);
   door(ctx, 34, 306, 92, 260, '#4a3a28', 'STAIR');
   door(ctx, 640, 316, 76, 250, '#3c4a3a', 'BOATHOUSE');
   door(ctx, 898, 306, 92, 260, '#33455e', 'VAULT');
@@ -176,6 +180,12 @@ export function drawHall(ctx, t) {
   drawCat(ctx, 868, FLOOR + 4, t, !!S.memories.fedCat);
   if (!S.stars.hall) drawStar(ctx, 186, 306, 7, '#e8b45c');
   floodWater(ctx, t, 14);
+  if (flag('lanternHall')) {
+    // the lantern doubles itself in the floodwater
+    ctx.fillStyle = 'rgba(255,205,110,0.22)';
+    ctx.beginPath(); ctx.ellipse(452, FLOOR + 14, 52, 7, 0, 0, Math.PI * 2); ctx.fill();
+    glow(ctx, 452, 320, 200, 'rgba(255,205,110,0.4)', 0.3);
+  }
   glow(ctx, 786, 490, 170, 'rgba(255,170,80,0.5)', 0.35);
 }
 
@@ -225,6 +235,32 @@ export function drawVault(ctx, t) {
     }
     ctx.fillStyle = '#c9a45c'; ctx.beginPath(); ctx.arc(616, 384, 7, 0, Math.PI * 2); ctx.fill();
   }
+  // the tide chart, pinned beside the safe: the harbor's breathing, in ink
+  ctx.fillStyle = '#e4d7b8'; ctx.fillRect(656, 170, 58, 132);
+  ctx.strokeStyle = '#8a7648'; ctx.lineWidth = 2.4; ctx.strokeRect(656, 170, 58, 132);
+  ctx.fillStyle = '#c9a45c';
+  ctx.beginPath(); ctx.arc(664, 178, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(706, 178, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#3d6a8a'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i <= 12; i++) {
+    const tx = 662 + i * 4, ty = 226 + Math.sin(i * 0.9) * 16;
+    if (i === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(61,106,138,0.45)'; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 12; i++) {
+    const tx = 662 + i * 4, ty = 252 + Math.sin(i * 0.9 + 1.2) * 12;
+    if (i === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#e9eef7'; ctx.beginPath(); ctx.arc(700, 196, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e4d7b8'; ctx.beginPath(); ctx.arc(703, 194, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#5a4a2e'; ctx.font = '600 11px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('TIDES', 685, 292);
+  ctx.font = 'italic 9px Georgia, serif';
+  ctx.fillText('falls by dawn', 685, 318);
   // log desk
   ctx.fillStyle = '#4a3524'; ctx.fillRect(736, 452, 190, 14);
   ctx.fillRect(746, 466, 12, 84); ctx.fillRect(904, 466, 12, 84);
@@ -290,9 +326,27 @@ export function drawStair(ctx, t) {
       ctx.beginPath(); ctx.moveTo(716, 532); ctx.lineTo(736, 514); ctx.stroke();
     }
   }
+  // the stair's harbor lantern, high on the wall above the flood
+  ctx.strokeStyle = '#232a36'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(829, 142); ctx.lineTo(829, 210); ctx.stroke();
+  drawLantern(ctx, 855, 172, flag('lanternStair'), t);
+  ctx.fillStyle = '#e8e2d2'; ctx.font = '600 10.5px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('HARBOR LANTERN', 855, 214);
   // water: deep until drained
   const depth = flag('drained') ? 16 : 120;
   floodWater(ctx, t, depth, 'rgba(60,100,145,0.62)');
+  if (flag('lanternStair')) {
+    // lantern light gilds the floodwater below
+    const wy = FLOOR + 6 - depth;
+    ctx.fillStyle = 'rgba(255,205,110,0.20)';
+    ctx.beginPath(); ctx.ellipse(855, wy + 12, 66, 8, 0, 0, Math.PI * 2); ctx.fill();
+    glow(ctx, 855, 300, 220, 'rgba(255,205,110,0.35)', 0.28);
+  }
+  // the paper boat: afloat on the flood, stranded on the wet step after
+  if (!flag('boatTaken')) {
+    if (flag('drained')) drawPaperBoat(ctx, 556, 544, t, true);
+    else drawPaperBoat(ctx, 556, 442, t, false);
+  }
   if (!flag('drained')) {
     ctx.fillStyle = 'rgba(190,220,255,0.5)'; ctx.font = 'italic 15px Georgia, serif'; ctx.textAlign = 'center';
     ctx.fillText('the lower stair is under water', 500, 470);
@@ -475,6 +529,12 @@ export function drawObservatory(ctx, t) {
   ctx.strokeStyle = '#3d4a63'; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.moveTo(700, 478); ctx.lineTo(676, 540); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(700, 478); ctx.lineTo(724, 540); ctx.stroke();
+  // the roof's harbor lantern, on its own post beside the crow rail
+  ctx.strokeStyle = '#232a36'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(729, 352); ctx.lineTo(729, 272); ctx.stroke();
+  drawLantern(ctx, 755, 300, flag('lanternRoof'), t);
+  ctx.fillStyle = '#e8e2d2'; ctx.font = '600 10.5px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('HARBOR LANTERN', 755, 342);
   // crow rail + crow + key
   ctx.strokeStyle = '#39445a'; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.moveTo(770, 352); ctx.lineTo(910, 352); ctx.stroke();
@@ -502,6 +562,18 @@ export function drawTower(ctx, t) {
     glow(ctx, hx, hy, 12, 'rgba(255,214,130,0.5)', 0.4);
   }
   mothInFog(ctx, t);
+  // Wren's harbor lanterns, seen from the tower: three small suns on the shore
+  const shoreLanterns = [
+    ['lanternHall', 150], ['lanternStair', 320], ['lanternRoof', 500],
+  ];
+  for (const [f, lx] of shoreLanterns) {
+    if (!flag(f)) continue;
+    ctx.fillStyle = '#ffd98a';
+    ctx.beginPath(); ctx.arc(lx, 458, 4.2, 0, Math.PI * 2); ctx.fill();
+    glow(ctx, lx, 458, 46, 'rgba(255,205,110,0.65)', 0.55 + Math.sin(t * 6 + lx) * 0.1);
+    ctx.fillStyle = 'rgba(255,205,110,0.18)';
+    ctx.beginPath(); ctx.ellipse(lx, 474, 26, 4, 0, 0, Math.PI * 2); ctx.fill();
+  }
   drawFog(ctx, t, 0.20);
   // platform
   ctx.fillStyle = '#2c3547'; ctx.fillRect(0, FLOOR, W, H - FLOOR);
@@ -654,6 +726,14 @@ export function drawDock(ctx, t) {
     ctx.moveTo(gx - 12, gy); ctx.quadraticCurveTo(gx - 4, gy - 6, gx, gy);
     ctx.quadraticCurveTo(gx + 4, gy - 6, gx + 12, gy);
     ctx.stroke();
+  }
+  if (S.memories.lanterns) {
+    // the three harbor lanterns, still burning at dawn along the dock
+    for (const lx of [120, 190, 470]) {
+      ctx.strokeStyle = '#3d2c1a'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(lx, 540); ctx.lineTo(lx, 478); ctx.stroke();
+      drawLantern(ctx, lx + 14, 472, true, t);
+    }
   }
   drawOdessa(ctx, 330, 556, t, false);
   drawCat(ctx, 392, 560, t, true);

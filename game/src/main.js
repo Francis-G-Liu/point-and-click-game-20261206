@@ -7,6 +7,7 @@ import { SCENE_PAINTERS } from './scenes.js';
 import { drawWren, FLOOR, W, H } from './paint.js';
 import { hotspotsFor, hitTest, labelFor } from './hotspots.js';
 import { interact, combineItems, dawnSequence, hooks } from './story.js';
+import { sideHooks, revisitLineFor, markRevisit } from './sidequests.js';
 import { sayLines, advanceDialogue, dialogueBusy, hideDialogue } from './dialogue.js';
 import { renderInventory, renderObjective, askHint, toast, selectedItem, clearSelection, setMuteLabel } from './ui.js';
 import { sfx, wakeAudio, setMuted, isMuted } from './audio.js';
@@ -49,6 +50,12 @@ function refresh() {
 }
 hooks.refresh = refresh;
 hooks.toast = toast;
+sideHooks.refresh = refresh;
+sideHooks.toast = toast;
+sideHooks.sparkle = (scene, id, color) => {
+  const h = hotspotsFor(scene).find((x) => x.id === id);
+  if (h) burst(h.x + h.w / 2, h.y + h.h / 2, color);
+};
 hooks.gotoScene = (scene) => {
   if (scene === S.scene) return;
   queuedScene = scene;
@@ -73,6 +80,14 @@ function arriveScene(scene) {
   if (scene === 'dock' && !S.flags.dawnSeen) {
     S.flags.dawnSeen = true;
     setTimeout(() => { dawnSequence(); }, 600);
+  }
+  // the hall notices what Wren carries back into it (once per milestone;
+  // the milestone is consumed only when the line actually shows)
+  const revisit = revisitLineFor(scene);
+  if (revisit) {
+    setTimeout(() => {
+      if (!dialogueBusy()) { markRevisit(revisit.flag); sayLines([revisit.line]); }
+    }, 950);
   }
 }
 
@@ -120,7 +135,8 @@ async function arriveAndUse() {
 
 canvas.addEventListener('mousemove', (ev) => {
   const p = canvasPos(ev);
-  hover = dialogueBusy() ? null : hitTest(S.scene, p.x, p.y);
+  // the cursor keeps naming what answers back, even mid-conversation
+  hover = hitTest(S.scene, p.x, p.y);
   if (hover) {
     const item = selectedItem();
     cursorLabel.textContent = labelFor(hover, item, item ? ITEMS[item].name : '');
@@ -220,6 +236,7 @@ async function beginNight(fresh) {
       ['WREN', 'The harbor clock says 11:47, the archive is flooding, and the tower lens is in three pieces. A normal night, then.'],
       ['ODESSA', 'Wren! There you are. The Moth is out in that fog and the tower is blind. Come here — quickly, before the water takes the chart shelves.'],
       ['WREN', 'First: the copper key, on the map table where it always is. Then Odessa, and where the shards fell.'],
+      ['WREN', 'And the harbor lanterns are dark — hall, stair, and roof. Matches first, then light. The Moth steers by every light we give her.'],
     ]);
   }
   lastActionAt = performance.now();
@@ -274,8 +291,9 @@ function frame(now) {
   const holdingLamp = !!S.flags.lampLit && ['boathouse', 'stair', 'vault'].includes(S.scene);
   drawWren(ctx, S.x, floorY(), S.facing, S.walking ? walkPhase : 0, holdingLamp, t);
 
-  // hotspot markers: small golden breaths over usable places
-  if (S.started && !dialogueBusy()) {
+  // hotspot markers: small golden breaths over usable places, always on
+  // once the night has begun — the room never stops saying what answers back
+  if (S.started) {
     const obj = currentObjective();
     const idleFor = now - lastActionAt;
     for (const h of hotspotsFor(S.scene)) {
