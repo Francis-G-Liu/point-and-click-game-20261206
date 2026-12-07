@@ -15,6 +15,7 @@ export const HOTSPOTS = {
     hs('drawer', 270, 464, 152, 66, 346, () => (flag('drawerOpen') ? 'Look · Storm drawer' : 'Open · Storm drawer')),
     hs('odessa', 522, 428, 80, 140, 496, () => 'Talk · Odessa'),
     hs('stove', 736, 416, 100, 140, 756, () => (S.memories.tea ? 'Look · The kettle' : 'Make · Tea for Odessa')),
+    hs('stormglass', 350, 210, 58, 96, 380, () => (flag('ribbonFlown') ? 'Look · The storm glass (clearing)' : 'Read · The storm glass')),
     hs('window', 150, 88, 192, 234, 246, () => 'Look · The storm'),
     hs('doorStair', 30, 302, 100, 268, 116, () => 'Go · The drowned stair'),
     hs('ladder', 148, 236, 80, 334, 190, () => 'Climb · Observatory'),
@@ -40,6 +41,7 @@ export const HOTSPOTS = {
   ],
   boathouse: [
     hs('star_boat', 868, 454, 24, 24, 850, () => 'Look · Something glints'),
+    hs('loft', 820, 150, 140, 90, 850, () => (!flag('lampLit') ? 'Look · The dark sail loft' : (has('ribbon') || flag('ribbonFlown')) ? 'Look · The sail loft' : 'Search · The sail loft')),
     hs('lamp', 486, 202, 48, 60, 510, () => (flag('lampLit') ? 'Look · Storm lamp' : 'Light · Storm lamp')),
     hs('cabin', 578, 376, 194, 96, 662, () => 'Search · The boat cabin'),
     hs('shelf', 116, 338, 154, 60, 200, () => (has('oil') || flag('wheelOiled') ? 'Look · The shelf' : 'Take · Oil flask')),
@@ -52,6 +54,7 @@ export const HOTSPOTS = {
     hs('ring1', 208, 384, 64, 64, 240, () => 'Turn · Middle ring'),
     hs('ring2', 276, 384, 64, 64, 240, () => 'Turn · Right ring'),
     hs('crow', 798, 298, 104, 64, 832, () => 'The crow · Bright-eyed'),
+    hs('vane', 386, 170, 90, 120, 430, () => (flag('ribbonFlown') ? 'Look · The storm ribbon' : has('ribbon') ? 'Tie · The storm ribbon' : 'Look · The weather vane')),
     hs('hatch', 418, 456, 194, 76, 515, () => (flag('hatchOpen') ? 'Look · The open hatch' : 'Open · Hatch cover')),
     hs('telescope', 618, 418, 164, 124, 680, () => 'Look · Through the telescope'),
     hs('doorDown', 26, 336, 90, 234, 110, () => 'Go · Down to the hall'),

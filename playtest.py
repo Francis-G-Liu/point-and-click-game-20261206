@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Playtest for The Cartographer's Flood (v7).
+"""Playtest for The Cartographer's Flood (v8).
 
 Serves game/ locally, drives Chromium with real mouse clicks through the
-whole night twice (light ending with every side-quest, bell ending on the
-minimal route), asserts state at each step, and takes the four entry
-screenshots. Zero page errors and zero non-localhost requests are asserted.
+whole night twice (light ending with every side-quest including the new
+storm-ribbon chain, bell ending on the minimal route without it), asserts
+state at each step, checks the 390px mobile layout, and takes the four
+entry screenshots (cover = the new title screen). Zero page errors and
+zero non-localhost requests are asserted.
 """
 import json
 import subprocess
@@ -136,12 +138,51 @@ def combine_lens(g):
     check("lens whole", "lens" in g.inventory() and g.flags().get("lensDone"))
 
 
+def run_cover(page):
+    print("== cover: title screen carries title + goal at a glance ==")
+    g = Game(page)
+    page.set_viewport_size({"width": 1024, "height": 920})
+    page.wait_for_timeout(600)
+    check("title panel visible", page.locator("#panel-title:not([hidden])").count() == 1)
+    title = page.text_content("#panel-title h1")
+    check("cover title readable", "Cartographer's Flood" in title)
+    goal = page.text_content(".goal-box")
+    check("cover goal readable", "Find the 3 lens shards" in goal and "Guide the" in goal)
+    obj = page.text_content("#objective")
+    check("objective line states the goal", "Find the 3 lens shards" in obj)
+    check("shard progress in top bar", "Shards 0/3" in page.text_content("#shard-progress"))
+    g.shot("1-cover.jpg")
+    page.set_viewport_size({"width": 1024, "height": 784})
+
+
 def run_light_ending(page):
-    print("== run 1: light ending, all side-quests, all stars ==")
+    print("== run 1: light ending, all side-quests, storm ribbon, all stars ==")
     g = Game(page)
     page.click("#btn-start")
     g.advance()
     check("night begins in hall", g.scene() == "hall")
+    check("scene title card names the hall",
+          page.evaluate("() => window.__game.sceneTitle()") == "The Archive Hall")
+
+    # progressive hints: three presses, three bluntness levels
+    page.click("#btn-hint")
+    g.wait_until(lambda: "glinting" in (page.text_content("#line") or ""), 10, "hint 1 types out")
+    check("hint 1 of 3 (look)", "HINT · 1 OF 3" in (page.text_content("#speaker") or ""))
+    g.advance()
+    page.click("#btn-hint")
+    g.wait_until(lambda: "copper archive key" in (page.text_content("#line") or ""), 10, "hint 2 types out")
+    check("hint 2 of 3 (place)", "HINT · 2 OF 3" in (page.text_content("#speaker") or ""))
+    g.advance()
+    page.click("#btn-hint")
+    g.wait_until(lambda: "Optional:" in (page.text_content("#line") or ""), 15, "hint 3 + side nudge types out")
+    check("hint 3 of 3 (exact clicks + side nudge)",
+          "HINT · 3 OF 3" in (page.text_content("#speaker") or "")
+          and "Click the map table" in (page.text_content("#line") or "")
+          and "Optional:" in (page.text_content("#line") or ""))
+    g.advance()
+
+    g.click_hotspot("stormglass")
+    check("storm glass read (ribbon chain begins)", g.state()["memories"].get("stormGlass") is True)
 
     g.click_hotspot("star_hall")
     check("hall star found", g.state()["stars"].get("hall") is True)
@@ -177,6 +218,8 @@ def run_light_ending(page):
     g.click_hotspot("doorVault")
     g.wait_until(lambda: g.scene() == "vault", 10, "enter vault")
     check("entered vault", g.scene() == "vault")
+    check("scene title card names the vault",
+          page.evaluate("() => window.__game.sceneTitle()") == "The Map Vault")
     g.click_hotspot("star_vault")
     g.click_hotspot("chartwall")
     check("chart read + taken", g.flags().get("chartRead") and "chart" in g.inventory())
@@ -184,32 +227,28 @@ def run_light_ending(page):
     check("safe open", g.flags().get("safeOpen"))
     g.click_hotspot("safe")
     check("shard I + frame taken", "shard1" in g.inventory() and "frame" in g.inventory())
+    check("shard progress 1/3", "Shards 1/3" in page.text_content("#shard-progress"))
     g.click_hotspot("logdesk")
     check("flood log read", g.state()["memories"].get("readLog") is True)
     g.shot("2-vault.jpg")
 
     g.click_hotspot("doorHall")
     g.wait_until(lambda: g.scene() == "hall", 10, "back to hall")
-    # cover: Odessa dialogue line, inventory with several items, markers up
-    page.set_viewport_size({"width": 1024, "height": 920})
-    g.click_hotspot("odessa", settle=False)
-    g.page.wait_for_timeout(1600)  # let the greeting type out
-    g.shot("1-cover.jpg")
-    page.set_viewport_size({"width": 1024, "height": 784})
-    g.advance()
-    g.click_topic("Back to work")
-    g.advance()
 
     g.click_hotspot("doorBoat")
     g.wait_until(lambda: g.scene() == "boathouse", 10, "enter boathouse")
     g.click_hotspot("cabin")
     check("dark cabin refuses", "shard3" not in g.inventory())
+    g.click_hotspot("loft")
+    check("dark sail loft refuses the ribbon", "ribbon" not in g.inventory())
     g.click_hotspot("lamp")
     check("lamp lit", g.flags().get("lampLit"))
     g.click_hotspot("shelf")
     check("oil taken", "oil" in g.inventory())
     g.click_hotspot("cabin")
     check("shard III taken", "shard3" in g.inventory())
+    g.click_hotspot("loft")
+    check("signal ribbon taken from the loft", "ribbon" in g.inventory() and g.flags().get("tookRibbon"))
     g.click_hotspot("star_boat")
 
     g.click_hotspot("doorHall")
@@ -225,8 +264,10 @@ def run_light_ending(page):
     g.click_hotspot("star_stair")
     g.click_hotspot("cabinet")
     check("shard II + wrench taken", "shard2" in g.inventory() and "wrench" in g.inventory())
+    check("shard progress 3/3", "Shards 3/3" in page.text_content("#shard-progress"))
 
     combine_lens(g)
+    check("shard progress shows lens whole", "Lens whole" in page.text_content("#shard-progress"))
 
     g.click_hotspot("doorHall")
     g.wait_until(lambda: g.scene() == "hall", 10, "hall for ladder")
@@ -243,6 +284,15 @@ def run_light_ending(page):
     g.click_hotspot("star_obs")
     check("all five stars", len(g.state()["stars"]) == 5)
 
+    # the ribbon payoff: tie it to the vane, watch it fly
+    g.click_item("ribbon")
+    g.click_hotspot("vane")
+    check("storm ribbon tied to the vane",
+          g.flags().get("ribbonFlown") and "ribbon" not in g.inventory()
+          and g.state()["memories"].get("ribbon") is True)
+    g.click_hotspot("vane")
+    check("vane still flies the ribbon", g.flags().get("ribbonFlown"))
+
     g.click_hotspot("doorTower")
     g.wait_until(lambda: g.scene() == "tower", 10, "enter tower")
     check("tower entered", g.scene() == "tower")
@@ -254,12 +304,13 @@ def run_light_ending(page):
     check("ending choice offered", True)
     g.click_choice("b")  # signal light
     check("light ending chosen", g.state()["ending"] == "light")
+    g.page.wait_for_timeout(900)  # beam mid-sweep, ribbon streaming, gulls up
     g.shot("3-tower.jpg")
 
     g.click_hotspot("dockpath")
     g.wait_until(lambda: g.scene() == "dock", 10, "enter dock")
     check("dawn dock reached", g.scene() == "dock")
-    g.page.wait_for_timeout(1800)
+    g.page.wait_for_timeout(2800)  # let Odessa's dawn line finish typing
     g.shot("4-dock.jpg")
     g.advance()
     page.wait_for_selector("#panel-ending:not([hidden])", timeout=15000)
@@ -269,6 +320,7 @@ def run_light_ending(page):
     check("ending remembers stars", "five brass stars" in body)
     check("ending remembers tea", "teacup" in body)
     check("ending remembers charts choice", "forty years of coastlines" in body)
+    check("ending remembers the storm ribbon", "red ribbon still flies" in body)
 
 
 def run_bell_ending(page):
@@ -320,6 +372,8 @@ def run_bell_ending(page):
     g.wait_until(lambda: g.scene() == "hall", 10, "hall")
     g.click_hotspot("ladder")
     g.wait_until(lambda: g.scene() == "observatory", 10, "observatory")
+    g.click_hotspot("vane")
+    check("bare vane without the ribbon stays bare", not g.flags().get("ribbonFlown"))
     g.click_hotspot("hatch")
     solve_rings(g)
     g.click_hotspot("crow")
@@ -345,6 +399,34 @@ def run_bell_ending(page):
     check("bell ending panel", "Bell" in title)
     body = page.text_content("#ending-text")
     check("bell ending remembers lamps choice", "redrawn" in body)
+    check("bell ending without ribbon chain has no ribbon payoff",
+          "red ribbon" not in body and not g.flags().get("ribbonFlown"))
+
+
+def run_mobile(browser, errors, external):
+    print("== mobile: 390px layout, playable by tap ==")
+    page = browser.new_page(viewport={"width": 390, "height": 844},
+                            has_touch=True, is_mobile=True)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("request", lambda r: external.append(r.url) if not r.url.startswith("http://localhost") else None)
+    page.goto(URL)
+    page.wait_for_function("() => !!window.__game")
+    g = Game(page)
+    scroll_w = page.evaluate("() => document.documentElement.scrollWidth")
+    check("mobile: no horizontal overflow", scroll_w <= 392)
+    check("mobile: title + goal visible",
+          page.locator("#panel-title:not([hidden])").count() == 1
+          and "Find the 3 lens shards" in (page.text_content(".goal-box") or ""))
+    box = page.locator("#game").bounding_box()
+    check("mobile: canvas fits the phone", box["width"] <= 392)
+    page.tap("#btn-start")
+    g.advance()
+    check("mobile: night begins", g.scene() == "hall")
+    g.click_hotspot("table")
+    check("mobile: tap takes the copper key", "copperkey" in g.inventory())
+    check("mobile: objective readable", len(page.text_content("#objective") or "") > 10)
+    page.close()
 
 
 def main():
@@ -364,10 +446,12 @@ def main():
             page.on("request", lambda r: external.append(r.url) if not r.url.startswith("http://localhost") else None)
             page.goto(URL)
             page.wait_for_function("() => !!window.__game")
+            run_cover(page)
             run_light_ending(page)
             page.click("#btn-again")
             page.wait_for_selector("#panel-title:not([hidden])")
             run_bell_ending(page)
+            run_mobile(browser, errors, external)
             browser.close()
         check("zero page errors", len(errors) == 0)
         if errors:

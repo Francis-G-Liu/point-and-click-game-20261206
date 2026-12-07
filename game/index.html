@@ -10,6 +10,7 @@
 <div id="app">
   <header id="topbar">
     <div id="objective" title="What to do next">…</div>
+    <div id="shard-progress" title="Lens shards secured: 0 of 3">◇◇◇ Shards 0/3</div>
     <div id="topbtns">
       <button id="btn-hint" type="button">Hint</button>
       <button id="btn-stars" type="button" title="Brass stars found">★ 0/5</button>
@@ -21,18 +22,26 @@
     <canvas id="game" width="1024" height="640"></canvas>
     <div id="cursor-label" hidden></div>
     <div id="toast" hidden></div>
-    <div id="panel-title" class="panel">
-      <h1>The Cartographer's Flood</h1>
-      <p class="tag">A storm, a drowned archive, and a ferry feeling her way through the fog.</p>
-      <p>You are <b>Wren</b>, apprentice cartographer. The signal tower's lens lies in three
-      pieces somewhere in the flooded archive, and the dawn ferry <i>Moth</i> needs its light
-      before first light. Find the shards, mend the lens, and choose how she comes home.</p>
-      <p class="how">Click a glowing place to walk there and touch it. Click an item, then a
-      place, to use it; click two items together to combine them. Double-click to hurry.
-      Keys: Tab / arrows + Enter, H for a hint, M to mute.</p>
-      <div class="panel-btns">
-        <button id="btn-start" type="button">Begin the night</button>
-        <button id="btn-continue" type="button" hidden>Continue</button>
+    <div id="panel-title" class="panel panel-cover">
+      <div class="cover-card">
+        <p class="eyebrow">A point-and-click night in seven scenes</p>
+        <h1>The Cartographer's Flood</h1>
+        <p class="tag">A storm, a drowned archive, and a ferry feeling her way through the fog.</p>
+        <p>You are <b>Wren</b>, apprentice cartographer. The signal tower's lens lies in three
+        pieces somewhere in the flooded archive, and the dawn ferry <i>Moth</i> needs its light
+        before first light.</p>
+        <div class="goal-box">
+          <p class="goal-title">Tonight's work</p>
+          <p class="goal-steps"><span>◆ Find the 3 lens shards</span><span>◆ Mend the signal lens</span><span>◆ Guide the <i>Moth</i> home — bell or light</span></p>
+        </div>
+        <p class="chips"><span>7 painted scenes</span><span>17 items</span><span>2 endings</span><span>5 hidden stars</span><span>Odessa remembers</span></p>
+        <p class="how">Click a glowing place to walk there and touch it. Click an item, then a
+        place, to use it; click two items together to combine them. Double-click to hurry.
+        Keys: Tab / arrows + Enter, H for a hint, M to mute.</p>
+        <div class="panel-btns">
+          <button id="btn-start" type="button">Begin the night</button>
+          <button id="btn-continue" type="button" hidden>Continue</button>
+        </div>
       </div>
     </div>
     <div id="panel-choice" class="panel" hidden>

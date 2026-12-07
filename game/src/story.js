@@ -34,6 +34,10 @@ const ITEM_REFUSALS = {
   'shard1:bell': 'Glass against bronze makes a sound nobody needs tonight.',
   'tea:miso': 'Miso sniffs the tea, then looks at you like you have lost your mind.',
   'chart:odessa': 'Odessa wrote that chart. She does not need it read back to her.',
+  'ribbon:miso': 'Miso would wear the ribbon beautifully and lose it within the hour. The vane has seniority.',
+  'ribbon:bell': 'The bell wants a rope and a strong arm. The ribbon wants the wind. Different ceremonies.',
+  'ribbon:stove': 'Red silk and open flame. Odessa would rise from her chair for that one.',
+  'ribbon:odessa': 'Odessa would keep it safe and dry, which is kind — but ribbons are for flying, not filing.',
 };
 
 export async function combineItems(a, b) {
@@ -77,6 +81,8 @@ async function odessaConversation() {
     if (flag('knowsShards') && !flag('ringsSet')) topics.push({ id: 'rings', label: 'About the star rings' });
     if (has('tea')) topics.push({ id: 'tea', label: 'I made you tea' });
     if (S.memories.fedCat) topics.push({ id: 'miso', label: 'Miso sends regards' });
+    if (flag('ribbonFlown')) topics.push({ id: 'ribbon', label: 'The red ribbon is flying' });
+    else if (has('ribbon')) topics.push({ id: 'ribbon', label: 'About this red ribbon' });
     topics.push({ id: 'moth', label: 'Tell me about the Moth' });
     topics.push({ id: 'leave', label: 'Back to work' });
     const pick = await showTopics(topics);
@@ -131,6 +137,18 @@ async function odessaConversation() {
     }
     if (pick === 'miso') {
       await say(O, 'She came in purring like a kettle. Whatever you fed her, she has forgiven the rain. Cats remember kindness longer than archivists do.');
+      continue;
+    }
+    if (pick === 'ribbon') {
+      if (flag('ribbonFlown')) {
+        await sayLines([
+          [O, 'I saw it from the window — red as a shout over the roof. The old sailors flew those when the wind turned for home.'],
+          [W, 'The storm glass is clearing, too.'],
+          [O, 'Then the glass and the ribbon agree, and so do I. Bring her home, Wren.'],
+        ]);
+      } else {
+        await say(O, 'A signal ribbon, from the sail loft. Tie it to the weather vane on the roof — when the wind turns for home, the ribbon says so before the glass does. Ilya watches for red, always has.');
+      }
       continue;
     }
     if (pick === 'moth') {
@@ -189,6 +207,7 @@ export async function dawnSequence() {
   if (S.memories.tea) lines.push([O, 'I drank your tea standing in the flood. Best cup of the year. I shall deny saying so.']);
   if (S.memories.fedCat) lines.push([O, 'Miso has adopted you, by the way. There is no appeal process.']);
   if (S.memories.readLog) lines.push([W, 'The log said the lens broke once before, in ’09. It said: “someone always mends it.”']);
+  if (S.memories.ribbon) lines.push([O, 'And Ilya has your red ribbon on the mast, Wren. He says the wind turned the moment it flew. Sailors. Sentimental as archivists, every one.']);
   lines.push([O, 'The Moth is in. The light is yours now, cartographer. Draw tonight’s coast the way it deserves.']);
   await sayLines(lines);
   const stars = starCount();
@@ -202,6 +221,7 @@ export async function dawnSequence() {
   ];
   if (S.memories.tea) paragraphs.push('Odessa kept the teacup. It sits on the map table still, holding pencils.');
   if (S.memories.fedCat) paragraphs.push('Miso slept through the unloading on a coil of rope, fat and unbothered, as is her right.');
+  if (S.memories.ribbon) paragraphs.push('The red ribbon still flies from the Moth’s mast. Ilya refuses to take it down; he says the wind knows the way home now, and so does he.');
   if (stars === 5) paragraphs.push('And in your satchel: five brass stars, every one the archive hid. Odessa pretended not to be impressed. She was.');
   else if (stars > 0) paragraphs.push(`In your satchel, ${stars} brass star${stars === 1 ? '' : 's'} — the archive hides five, for apprentices who look twice.`);
   paragraphs.push('The lens turns on, every night after. Some nights, Wren swears it hums.');
@@ -278,6 +298,22 @@ export async function interact(scene, id, item) {
     }
     case 'hall:window': {
       await say(W, 'Rain, fog, and far out — two small lights, swinging. The Moth is feeling her way along the reef. She needs the tower, and the tower needs its lens.');
+      break;
+    }
+    case 'hall:stormglass': {
+      if (flag('ribbonFlown')) {
+        await say(W, 'The storm glass is clearing from the top down — the blow is spending itself. The ribbon on the vane said so first. The glass agrees, with dignity.');
+      } else if (has('ribbon')) {
+        await say(W, 'Cloudy still, but the cloud is lifting at the edges. Odessa’s note under the glass: “When it clears, fly red.” I have the red. The vane is on the roof.');
+      } else if (!S.memories.stormGlass) {
+        S.memories.stormGlass = true;
+        await sayLines([
+          [W, 'Odessa’s storm glass — cloudy as harbor water. Her note beneath it, in pencil: “Cloudy: the blow holds. Clearing: fly red, and the wind comes home.”'],
+          [W, 'Fly red. There’s a coil of red signal ribbon somewhere in this building, I’d bet my satchel. The boathouse sail loft, most likely.'],
+        ]);
+      } else {
+        await say(W, 'Still cloudy. “Clearing: fly red.” A red ribbon, a weather vane, and a wind that comes home. The sail loft in the boathouse keeps ribbons.');
+      }
       break;
     }
     case 'hall:doorStair': hooks.gotoScene('stair'); return;
@@ -395,6 +431,14 @@ export async function interact(scene, id, item) {
       await say(W, 'The Patience. She has carried charts, cats, and once — Odessa swears — a piano. Tonight she carries the third shard’s secret, in her cabin.');
       break;
     }
+    case 'boathouse:loft': {
+      if (!flag('lampLit')) { await refuse('The sail loft is a dark shelf above a dark boat. Something red might be up there — or something with eight legs. Light first.'); return; }
+      if (flag('ribbonFlown')) { await say(W, 'Folded sails and honest dust. The ribbon is where it belongs now — flying over the roof, saying the wind has turned.'); break; }
+      if (has('ribbon')) { await say(W, 'Folded sails, spare canvas, and the smell of tar. The ribbon is already in my satchel, waiting for a vane.'); break; }
+      give('ribbon'); setFlag('tookRibbon'); sfx.pickup();
+      await say(W, 'Under the folded sails: a coil of red signal ribbon, bright as a shout. “When it clears, fly red.” The weather vane on the observatory roof is bare — and Ilya watches for red.');
+      break;
+    }
     case 'boathouse:doorHall': hooks.gotoScene('hall'); return;
 
     // ---------- OBSERVATORY ----------
@@ -423,10 +467,31 @@ export async function interact(scene, id, item) {
       }
       break;
     }
+    case 'observatory:vane': {
+      if (flag('ribbonFlown')) {
+        await say(W, 'The red ribbon streams over the roof, snapping in a wind that has decided to come home. Below, in the hall, the storm glass is clearing. The Moth will see red before she sees the shore.');
+        break;
+      }
+      if (item === 'ribbon' || has('ribbon')) {
+        take('ribbon'); setFlag('ribbonFlown'); S.memories.ribbon = true;
+        sfx.chime(); setTimeout(() => sfx.crow(), 300);
+        hooks.toast('✦ The storm ribbon flies — the wind has turned for home');
+        await sayLines([
+          [W, 'Up you go. Knot, loop, and — fly.'],
+          [W, 'The ribbon catches the wind and streams out over the roof, red against the rain. Somewhere below, a storm glass begins to clear. On the rail, the crow caws once, in approval or in envy.'],
+        ]);
+        break;
+      }
+      await say(W, 'The weather vane, bare and turning. Sailors tie red signal ribbons to vanes like this when the wind turns for home — Odessa’s storm glass said as much. The boathouse sail loft keeps ribbons.');
+      break;
+    }
     case 'observatory:crow': {
       if (flag('ringsSet') && !has('towerkey') && !flag('towerOpen')) {
         give('towerkey'); sfx.crow(); setTimeout(() => sfx.pickup(), 150);
         await say(W, 'The tower key, dropped at my feet with enormous dignity. Thank you, madam. The archive owes you a fish. (Miso has been notified of the debt.)');
+      } else if (flag('ribbonFlown')) {
+        sfx.crow();
+        await say(W, 'The crow watches the red ribbon stream and caws, once, like a harbor master approving a flag. Ceremony, indeed.');
       } else if (flag('ringsSet')) {
         sfx.crow();
         await say(W, 'The crow regards me the way Odessa does: fondly, and with reservations.');

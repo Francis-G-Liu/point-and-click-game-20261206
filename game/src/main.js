@@ -2,7 +2,7 @@
 // click, breathes golden markers over usable places, and keeps the weather
 // moving. Mouse and keyboard both play the whole game.
 
-import { S, resetState, currentObjective, saveGame, loadGame, clearSave, hasSave, ITEMS } from './state.js';
+import { S, resetState, currentObjective, saveGame, loadGame, clearSave, hasSave, ITEMS, SCENE_TITLES } from './state.js';
 import { SCENE_PAINTERS } from './scenes.js';
 import { drawWren, FLOOR, W, H } from './paint.js';
 import { hotspotsFor, hitTest, labelFor } from './hotspots.js';
@@ -25,6 +25,9 @@ let fadeTarget = 0;
 let queuedScene = null;
 let stepAt = 0;
 let startedAt = performance.now();
+let sceneTitleAt = 0;      // when the current scene title card began
+let sceneTitleText = '';
+let particles = [];        // pickup sparkles: {x,y,vx,vy,born,life,color}
 
 const ENTRY_X = {
   hall: { stair: 150, vault: 870, boathouse: 678, observatory: 200, default: 300 },
@@ -55,6 +58,8 @@ hooks.gotoScene = (scene) => {
 function arriveScene(scene) {
   const from = S.scene;
   S.scene = scene;
+  sceneTitleText = SCENE_TITLES[scene] || '';
+  sceneTitleAt = performance.now();
   const entries = ENTRY_X[scene] || { default: 300 };
   S.x = entries[from] || entries.default;
   S.tx = S.x;
@@ -90,12 +95,26 @@ function useHotspot(h) {
   if (!S.walking) arriveAndUse();
 }
 
+function burst(x, y, color = '#f0d9a0') {
+  const now = performance.now();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + Math.random() * 0.4;
+    const sp = 40 + Math.random() * 90;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, born: now, life: 650 + Math.random() * 350, color });
+  }
+}
+
 async function arriveAndUse() {
   if (!pending) return;
   const { hotspot, item } = pending;
   pending = null;
   S.walking = false;
+  const invBefore = S.inventory.length;
+  const starsBefore = Object.keys(S.stars).length;
   await interact(S.scene, hotspot.id, item);
+  // a small celebration when the satchel or the star count grows
+  if (S.inventory.length > invBefore) burst(hotspot.x + hotspot.w / 2, hotspot.y + hotspot.h / 2);
+  if (Object.keys(S.stars).length > starsBefore) burst(hotspot.x + hotspot.w / 2, hotspot.y + hotspot.h / 2, '#ffd98a');
   lastActionAt = performance.now();
 }
 
@@ -220,10 +239,11 @@ function frame(now) {
   lastFrame = now;
   const t = (now - startedAt) / 1000;
 
-  // walking
+  // walking (eases out as Wren arrives, so stops feel planted, not abrupt)
   if (S.walking) {
-    const speed = S.hurry ? 540 : 270;
     const dx = S.tx - S.x;
+    const ease = Math.min(1, Math.abs(dx) / 90 + 0.25);
+    const speed = (S.hurry ? 540 : 270) * ease;
     const step = Math.sign(dx) * speed * dt;
     if (Math.abs(step) >= Math.abs(dx)) {
       S.x = S.tx;
@@ -262,9 +282,10 @@ function frame(now) {
       const cx = h.x + h.w / 2, cy = h.y + Math.min(h.h / 2, 26);
       const isPulse = obj.pulse && obj.pulse[0] === S.scene && obj.pulse[1] === h.id;
       const urgent = isPulse && idleFor > 45000;
-      const r = urgent ? 9 + Math.sin(t * 5) * 3.5 : 4.6 + Math.sin(t * 2.6 + cx * 0.05) * 1.1;
+      const stirring = isPulse && idleFor > 25000 && !urgent;
+      const r = urgent ? 9 + Math.sin(t * 5) * 3.5 : stirring ? 6.5 + Math.sin(t * 3.6) * 1.8 : 4.6 + Math.sin(t * 2.6 + cx * 0.05) * 1.1;
       ctx.save();
-      ctx.globalAlpha = urgent ? 0.95 : 0.75;
+      ctx.globalAlpha = urgent ? 0.95 : stirring ? 0.88 : 0.75;
       ctx.fillStyle = '#f0d9a0';
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(240,217,160,0.55)'; ctx.lineWidth = 1.6;
@@ -276,6 +297,40 @@ function frame(now) {
         ctx.strokeRect(h.x, h.y, h.w, h.h);
         ctx.restore();
       }
+    }
+  }
+
+  // pickup sparkles
+  if (particles.length) {
+    particles = particles.filter((p) => now - p.born < p.life);
+    for (const p of particles) {
+      const age = (now - p.born) / 1000;
+      const px = p.x + p.vx * age, py = p.y + p.vy * age + 60 * age * age;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - (now - p.born) / p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // scene title card: the room announces itself, then lets the painting speak
+  if (S.started && sceneTitleText) {
+    const age = (now - sceneTitleAt) / 1000;
+    if (age < 2.8) {
+      const alpha = age < 0.4 ? age / 0.4 : age > 2.2 ? Math.max(0, (2.8 - age) / 0.6) : 1;
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.fillStyle = 'rgba(10,15,24,0.72)';
+      ctx.font = '600 21px Georgia, serif';
+      const tw = ctx.measureText(sceneTitleText).width;
+      ctx.fillRect(18, 16, Math.max(230, tw + 60), 44);
+      ctx.strokeStyle = 'rgba(201,164,92,0.8)'; ctx.lineWidth = 1.6;
+      ctx.strokeRect(18, 16, Math.max(230, tw + 60), 44);
+      ctx.fillStyle = '#f0d9a0';
+      ctx.textAlign = 'left';
+      ctx.fillText(sceneTitleText, 34, 45);
+      ctx.restore();
     }
   }
 
@@ -299,4 +354,6 @@ window.__game = {
   },
   inventory: () => [...S.inventory],
   scene: () => S.scene,
+  sceneTitle: () => sceneTitleText,
+  particles: () => particles.length,
 };

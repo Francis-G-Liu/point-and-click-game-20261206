@@ -24,18 +24,19 @@ The game is static files with no network requests: every script, sound and pictu
 - **Click** a glowing place to walk there and touch it. The cursor names what will answer.
 - **Click an item** in the satchel, then a place, to use it. Click two items together to combine them.
 - **Double-click** to hurry. **Tab / arrows + Enter** play by keyboard. **H** asks for a hint, **M** mutes.
-- The objective line at the top always knows the next step; after 45 quiet seconds the game pulses around it.
+- The objective line at the top always knows the next step, and three diamonds count your lens shards. Hints grow blunter with each press — look, then place, then exact clicks — and the game pulses around the next step when you go quiet.
+- Plays on phones too: the whole night fits a 390px screen, tap to walk and touch.
 
 ## The night's work
 
-Seven painted scenes — the archive hall, the vault, the drowned stair, the boathouse, the observatory roof, the signal tower and the dawn dock — linked by one chain of repairs: take the copper key, open the storm drawer, learn where the shards fell, read the master chart and turn the vault safe to Whale–Gull–Anchor, light the boathouse lamp, oil the rusted sluice and drain the stair, free the second shard and the wrench, unbolt the observatory hatch, set the star rings and bargain with the crow for the tower key, then seat all three shards in the brass frame. Archivist Odessa remembers what you do — the tea you bring her, the fish you give Miso the cat, the flood log you read, and the choice you make when the water reaches the chart shelves. Five brass stars hide one to a room, for apprentices who look twice. Two endings wait at the top of the tower.
+Seven painted scenes — the archive hall, the vault, the drowned stair, the boathouse, the observatory roof, the signal tower and the dawn dock — linked by one chain of repairs: take the copper key, open the storm drawer, learn where the shards fell, read the master chart and turn the vault safe to Whale–Gull–Anchor, light the boathouse lamp, oil the rusted sluice and drain the stair, free the second shard and the wrench, unbolt the observatory hatch, set the star rings and bargain with the crow for the tower key, then seat all three shards in the brass frame. When the tower lamp catches, the mended lens throws a sweeping beam across the fog; ring the bell instead and its tone rolls out over the water in visible rings. Archivist Odessa remembers what you do — the tea you bring her, the fish you give Miso the cat, the flood log you read, and the choice you make when the water reaches the chart shelves. An optional thread runs beside the repairs: read the storm glass, find the red signal ribbon in the sail loft, and tie it to the weather vane — it streams over the roof, the tower rail, and finally the *Moth*'s own mast. Five brass stars hide one to a room, for apprentices who look twice. Two endings wait at the top of the tower.
 
 ## Layout
 
 - `game/` — the playable game (`index.html`, `style.css`, `src/*.js`, one job per file)
 - `screenshots/` — four real renders of the game in a browser
 - `main.ts` — hands the entry in: copies `game/` and `screenshots/` to the output and writes `dossier.json` with `vendor/makefun-game.ts`
-- `playtest.py` — the maker's automated full playthrough (both endings) and screenshot run
+- `playtest.py` — the maker's automated full playthrough (both endings, the ribbon chain, hints, 390px mobile) and screenshot run
 
 ## License
 

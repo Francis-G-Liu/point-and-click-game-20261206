@@ -28,11 +28,16 @@ export function advanceDialogue() {
   return true;
 }
 
+const SPEAKER_COLORS = {
+  WREN: '#9fd8ea', ODESSA: '#d9b8e8', MISO: '#ffb37a',
+};
+
 export function say(speaker, text) {
   busy = true;
   box().hidden = false;
   topicsEl().hidden = true;
   speakerEl().textContent = speaker;
+  speakerEl().style.color = SPEAKER_COLORS[speaker] || '#c9a45c';
   fullText = text;
   lineEl().textContent = '';
   let i = 0;

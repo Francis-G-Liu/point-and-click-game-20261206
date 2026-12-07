@@ -265,3 +265,47 @@ export function lightningAt(t) {
   if (cycle > 0.2 && cycle < 0.3) return 0.3;
   return 0;
 }
+
+// The red signal ribbon, streaming downwind in a sine-wave ribbon of cloth.
+// Drawn from (x, y) toward +x (or -x when dir is -1); length in pixels.
+export function drawRibbon(ctx, x, y, t, length = 110, dir = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir, 1);
+  const wave = (i) => Math.sin(t * 6 - i * 0.55) * (3 + i * 0.55);
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath();
+  ctx.moveTo(0, -4);
+  for (let i = 0; i <= 10; i++) ctx.lineTo((length / 10) * i, -4 + wave(i));
+  for (let i = 10; i >= 0; i--) ctx.lineTo((length / 10) * i, 5 + wave(i));
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,190,170,0.55)';
+  ctx.beginPath();
+  ctx.moveTo(0, -4);
+  for (let i = 0; i <= 10; i++) ctx.lineTo((length / 10) * i, -4 + wave(i));
+  for (let i = 10; i >= 0; i--) ctx.lineTo((length / 10) * i, -1 + wave(i));
+  ctx.closePath(); ctx.fill();
+  // knot at the tie point
+  ctx.fillStyle = '#96281b';
+  ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// Gulls circling a point of light, dawn or lamplight.
+export function drawGulls(ctx, cx, cy, t, count = 3, radius = 90) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(235,242,252,0.85)';
+  ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  for (let i = 0; i < count; i++) {
+    const a = t * (0.5 + i * 0.13) + i * 2.2;
+    const gx = cx + Math.cos(a) * radius;
+    const gy = cy + Math.sin(a) * radius * 0.32 + Math.sin(t * 2 + i) * 4;
+    const flap = Math.sin(t * 7 + i * 1.7) * 5;
+    ctx.beginPath();
+    ctx.moveTo(gx - 13, gy + flap);
+    ctx.quadraticCurveTo(gx - 4, gy - 5, gx, gy);
+    ctx.quadraticCurveTo(gx + 4, gy - 5, gx + 13, gy + flap);
+    ctx.stroke();
+  }
+  ctx.restore();
+}

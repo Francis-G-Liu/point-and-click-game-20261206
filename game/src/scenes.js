@@ -1,7 +1,7 @@
 // scenes.js — seven painted places, each drawn from the state of the night:
 // water rises and falls, lamps kindle, the safe swings open, dawn arrives.
 
-import { W, H, FLOOR, glow, roundedRect, drawOdessa, drawCat, drawCrow, drawMark, drawStar, drawRain, drawFog, lightningAt } from './paint.js';
+import { W, H, FLOOR, glow, roundedRect, drawOdessa, drawCat, drawCrow, drawMark, drawStar, drawRain, drawFog, lightningAt, drawRibbon, drawGulls } from './paint.js';
 import { S, flag } from './state.js';
 
 function wall(ctx, top, bottom) {
@@ -104,6 +104,18 @@ export function drawHall(ctx, t) {
   door(ctx, 34, 306, 92, 260, '#4a3a28', 'STAIR');
   door(ctx, 640, 316, 76, 250, '#3c4a3a', 'BOATHOUSE');
   door(ctx, 898, 306, 92, 260, '#33455e', 'VAULT');
+  // the storm glass: cloudy while the blow holds, clearing once the ribbon flies
+  const glassClear = flag('ribbonFlown');
+  ctx.fillStyle = '#2c2118'; roundedRect(ctx, 352, 212, 54, 92, 8); ctx.fill();
+  ctx.strokeStyle = '#c9a45c'; ctx.lineWidth = 2.4; roundedRect(ctx, 352, 212, 54, 92, 8); ctx.stroke();
+  ctx.fillStyle = glassClear ? 'rgba(170,220,240,0.85)' : 'rgba(150,160,175,0.8)';
+  roundedRect(ctx, 366, 226, 26, 58, 10); ctx.fill();
+  ctx.fillStyle = glassClear ? 'rgba(255,255,255,0.75)' : 'rgba(90,100,120,0.55)';
+  const cloudY = glassClear ? 268 : 240 + Math.sin(t * 1.4) * 3;
+  ctx.beginPath(); ctx.ellipse(379, cloudY, 10, glassClear ? 4 : 11, 0, 0, Math.PI * 2); ctx.fill();
+  if (glassClear) glow(ctx, 379, 255, 44, 'rgba(190,230,255,0.6)', 0.45);
+  ctx.fillStyle = '#e8e2d2'; ctx.font = '600 10.5px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('STORM', 379, 320); ctx.fillText('GLASS', 379, 332);
   // ladder to the observatory
   ctx.strokeStyle = '#6b543a'; ctx.lineWidth = 6;
   ctx.beginPath(); ctx.moveTo(158, 566); ctx.lineTo(178, 250); ctx.stroke();
@@ -309,6 +321,24 @@ export function drawBoathouse(ctx, t) {
     ctx.beginPath(); ctx.ellipse(188, 366, 13, 19, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillRect(183, 344, 10, 10);
   }
+  // the sail loft: folded sails above the boat, and a coil of red ribbon
+  ctx.fillStyle = '#2c2118'; ctx.fillRect(816, 232, 150, 10);
+  ctx.fillStyle = '#d8cdb2'; ctx.fillRect(826, 206, 56, 26);
+  ctx.fillStyle = '#c9bda0'; ctx.fillRect(832, 188, 44, 20);
+  ctx.strokeStyle = '#8a7648'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(826, 219); ctx.lineTo(882, 219); ctx.stroke();
+  if (flag('lampLit') && !S.inventory.includes('ribbon') && !flag('ribbonFlown')) {
+    ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(922, 218, 20, 10, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(922, 212, 14, 7, 0, 0, Math.PI * 2); ctx.stroke();
+    glow(ctx, 922, 214, 40, 'rgba(255,150,130,0.5)', 0.4 + Math.sin(t * 3) * 0.12);
+  }
+  ctx.fillStyle = '#e8e2d2'; ctx.font = '600 12px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('SAIL LOFT', 891, 162);
+  ctx.strokeStyle = '#6b543a'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(832, 242); ctx.lineTo(832, 330); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(856, 242); ctx.lineTo(856, 330); ctx.stroke();
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(832, 262 + i * 24); ctx.lineTo(856, 262 + i * 24); ctx.stroke(); }
   // rope coils
   ctx.strokeStyle = '#a8895c'; ctx.lineWidth = 5;
   for (let i = 0; i < 3; i++) {
@@ -358,17 +388,50 @@ export function drawObservatory(ctx, t) {
   ctx.fillStyle = 'rgba(12,21,36,0.85)'; ctx.beginPath(); ctx.arc(164, 76, 22, 0, Math.PI * 2); ctx.fill();
   const flash = lightningAt(t);
   if (flash > 0) { ctx.fillStyle = `rgba(220,230,255,${flash * 0.35})`; ctx.fillRect(0, 0, W, H); }
-  // constellation the chart names, faint over the roof
-  ctx.strokeStyle = 'rgba(190,210,240,0.35)'; ctx.lineWidth = 1.4;
+  // constellation the chart names, faint over the roof — blazing once the rings lock
+  const ringsLit = flag('ringsSet');
+  ctx.strokeStyle = ringsLit ? 'rgba(220,235,255,0.9)' : 'rgba(190,210,240,0.35)';
+  ctx.lineWidth = ringsLit ? 2.2 : 1.4;
   const cons = [[560, 90], [610, 120], [660, 100], [700, 140], [660, 170]];
   ctx.beginPath();
   cons.forEach(([cx, cy], i) => { if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy); });
   ctx.stroke();
   for (const [cx, cy] of cons) {
-    ctx.fillStyle = 'rgba(240,246,255,0.9)';
-    ctx.beginPath(); ctx.arc(cx, cy, 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(240,246,255,0.95)';
+    ctx.beginPath(); ctx.arc(cx, cy, ringsLit ? 3.6 : 2.4, 0, Math.PI * 2); ctx.fill();
+    if (ringsLit) glow(ctx, cx, cy, 26, 'rgba(200,225,255,0.7)', 0.5 + Math.sin(t * 3 + cx) * 0.15);
   }
-  drawMark(ctx, 0, 630, 196, 1.1, 'rgba(190,210,240,0.5)');
+  drawMark(ctx, 0, 630, 196, 1.1, ringsLit ? 'rgba(220,235,255,0.85)' : 'rgba(190,210,240,0.5)');
+  if (ringsLit) {
+    // starlight falls from the constellation onto the locked rings
+    const beam = ctx.createLinearGradient(0, 170, 0, 420);
+    beam.addColorStop(0, 'rgba(200,225,255,0.20)'); beam.addColorStop(1, 'rgba(200,225,255,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(600, 170); ctx.lineTo(680, 170); ctx.lineTo(320, 420); ctx.lineTo(160, 420);
+    ctx.closePath(); ctx.fill();
+    glow(ctx, 240, 416, 130, 'rgba(200,225,255,0.5)', 0.4);
+  }
+  // the weather vane, bare until the storm ribbon is tied to it
+  const vx = 431, vy = 208;
+  ctx.strokeStyle = '#39445a'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(vx, 470); ctx.lineTo(vx, vy - 26); ctx.stroke();
+  ctx.fillStyle = '#8fa1bd'; ctx.font = '600 13px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('N', vx, vy - 34); ctx.fillText('E', vx + 34, vy + 4); ctx.fillText('W', vx - 34, vy + 4);
+  const vaneA = Math.sin(t * 0.9) * 0.14 + (flag('ribbonFlown') ? -0.06 : 0.22);
+  ctx.save(); ctx.translate(vx, vy); ctx.rotate(vaneA);
+  ctx.strokeStyle = '#c9a45c'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.stroke();
+  ctx.fillStyle = '#c9a45c';
+  ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(18, -6); ctx.lineTo(18, 6); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-40, -9); ctx.lineTo(-40, 9); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#e8e2d2'; ctx.font = '600 12px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('WEATHER VANE', vx, vy + 44);
+  if (flag('ribbonFlown')) {
+    drawRibbon(ctx, vx - 38, vy + 2, t, 124, 1);
+    glow(ctx, vx + 40, vy, 60, 'rgba(255,150,130,0.4)', 0.35);
+  }
   // dome arc behind the hatch
   ctx.strokeStyle = 'rgba(120,145,185,0.4)'; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.arc(515, 560, 190, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
@@ -460,7 +523,8 @@ export function drawTower(ctx, t) {
     g.addColorStop(1, 'rgba(60,110,150,0.25)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(520, 350, 58, 0, Math.PI * 2); ctx.fill();
-    if (lit && S.ending === 'light') {
+    if (lit) {
+      // the lens awakens: a sweeping beam, a pool of light on the fog, gulls
       const sweep = Math.sin(t * 0.7) * 0.35;
       ctx.save(); ctx.translate(520, 350); ctx.rotate(sweep);
       const beam = ctx.createLinearGradient(0, 0, 520, 0);
@@ -468,9 +532,18 @@ export function drawTower(ctx, t) {
       ctx.fillStyle = beam;
       ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(520, -70); ctx.lineTo(520, 70); ctx.lineTo(0, 8); ctx.closePath(); ctx.fill();
       ctx.restore();
+      ctx.save(); ctx.translate(520, 350); ctx.rotate(sweep + Math.PI);
+      const beam2 = ctx.createLinearGradient(0, 0, 300, 0);
+      beam2.addColorStop(0, 'rgba(255,230,160,0.28)'); beam2.addColorStop(1, 'rgba(255,230,160,0)');
+      ctx.fillStyle = beam2;
+      ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(300, -44); ctx.lineTo(300, 44); ctx.lineTo(0, 6); ctx.closePath(); ctx.fill();
+      ctx.restore();
       glow(ctx, 520, 350, 190, 'rgba(255,220,140,0.7)', 0.7);
-    } else if (lit) {
-      glow(ctx, 520, 350, 140, 'rgba(255,220,140,0.6)', 0.5);
+      glow(ctx, 760, 430, 200, 'rgba(255,225,160,0.45)', 0.4 + Math.sin(t * 1.8) * 0.1);
+      drawGulls(ctx, 640, 250, t, 3, 110);
+    } else {
+      // fitted but unlit: the glass breathes a faint pulse, waiting for fire
+      glow(ctx, 520, 350, 90, 'rgba(160,220,255,0.5)', 0.3 + Math.sin(t * 2.4) * 0.14);
     }
   } else {
     ctx.fillStyle = 'rgba(160,200,230,0.14)';
@@ -500,8 +573,21 @@ export function drawTower(ctx, t) {
   ctx.quadraticCurveTo(0, 106, -34, 96); ctx.fill();
   ctx.fillStyle = '#8a6d2e'; ctx.fillRect(-36, 94, 72, 9);
   ctx.restore();
+  if (S.ending === 'bell') {
+    // sound made visible: rings of bell-tone rolling out over the fog
+    for (let i = 0; i < 3; i++) {
+      const r = ((t * 55 + i * 90) % 270);
+      ctx.strokeStyle = `rgba(240,217,160,${0.5 * (1 - r / 270)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(860, 300, 30 + r, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
   ctx.fillStyle = '#e8e2d2'; ctx.font = '600 14px Georgia, serif'; ctx.textAlign = 'center';
   ctx.fillText('FOG BELL', 860, 226);
+  if (flag('ribbonFlown')) {
+    // the storm ribbon, tied to the tower rail, flying for the Moth
+    drawRibbon(ctx, 296, 468, t, 110, 1);
+  }
   if (S.ending) {
     ctx.fillStyle = '#f0d9a0'; ctx.font = 'italic 16px Georgia, serif';
     ctx.fillText('the dock path ↓', 930, 500);
@@ -546,6 +632,10 @@ export function drawDock(ctx, t) {
   ctx.beginPath(); ctx.moveTo(mx + 56, my - 44); ctx.lineTo(mx + 84, my - 36); ctx.lineTo(mx + 56, my - 28); ctx.fill();
   ctx.fillStyle = '#2c3a52'; ctx.font = 'italic 17px Georgia, serif'; ctx.textAlign = 'center';
   ctx.fillText('MOTH', mx, my + 62);
+  if (flag('ribbonFlown')) {
+    // Ilya tied Wren's ribbon to the mast on the way in
+    drawRibbon(ctx, mx + 56, my - 40, t, 76, 1);
+  }
   // dock planks
   ctx.fillStyle = '#4a3826'; ctx.fillRect(0, 520, 560, H - 520);
   ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
